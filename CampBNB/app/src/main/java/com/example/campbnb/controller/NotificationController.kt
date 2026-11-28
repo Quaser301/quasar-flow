@@ -47,6 +47,9 @@ class NotificationController(
     private val repo: NotificationRepository,
     private val optOutChecker: OptOutChecker = OptOutChecker.AllowAll
 ) {
+    // The words a notice uses for a place it was not given a name for. Spelled once
+    // here: every notice this class writes names the place the same way.
+    private val unnamedPlaceWords = "the campsite"
     /**
      * Stores one record for every user [intent] is about.
      *
@@ -312,7 +315,7 @@ class NotificationController(
         recipientId: String,
         pushAllowed: Boolean
     ): Notification {
-        val place = campsite.campName.ifBlank { "the campsite" }
+        val place = campsite.campName.ifBlank { unnamedPlaceWords }
         val title =
             if (removedTag.isBlank()) {
                 "Your campsite was removed"
@@ -344,7 +347,7 @@ class NotificationController(
         recipientId: String,
         pushAllowed: Boolean
     ): Notification {
-        val place = campsiteName.ifBlank { "the campsite" }
+        val place = campsiteName.ifBlank { unnamedPlaceWords }
         val preview = message.content.take(100)
         val body =
             if (preview.isBlank()) {
@@ -379,7 +382,7 @@ class NotificationController(
         userId: String,
         pushAllowed: Boolean
     ): Notification {
-        val place = campsiteName.ifBlank { "the campsite" }
+        val place = campsiteName.ifBlank { unnamedPlaceWords }
         val (title, body) = when (type) {
             NotificationType.WIN ->
                 "You won the lottery for $place!" to
@@ -420,7 +423,7 @@ class NotificationController(
     ): Notification {
         val places = when (val count = lottery.campsiteIds.size) {
             1 -> "one campsite"
-            0 -> "the campsite"
+            0 -> unnamedPlaceWords
             else -> "$count campsites"
         }
 

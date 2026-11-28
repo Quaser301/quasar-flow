@@ -64,11 +64,20 @@ fun CampBnbApp(
         }
     }
 
+    // Whether the live view acts as an owner, not whether the signed-in user may:
+    // switching views moves the tabs, so an entrant never reaches the sent notices.
+    // Read on each call, because the view changes while the app is running. Spelled
+    // once here: both CorrespondenceGraph mounts ask the same question.
+    val ownerViewActive: () -> Boolean = {
+        currentRole() == UserRole.OWNER || currentRole() == UserRole.ADMIN
+    }
+
     // The role the signed-in profile actually holds, which is not the same thing: a
-    // user may be viewing as another role while still holding this one. The Settings
-    // screen takes this one, so an admin who switched their app view can still reach
-    // the view switch and switch back; a view-derived role would hide the switch and
-    // leave them locked out of their admin abilities for good.
+    // user may be viewing as another role while still holding this one.
+    // NOT TAKEN ANY MORE: the Settings screen that asked for this was removed end to
+    // end, and the Profile view derives the signed-in role from the signed-in user's
+    // own privileges inside its own mount. Kept pending the owner's call on deleting
+    // it; nothing in the running app calls it.
     fun signedInRole(): UserRole {
         val privileges = deps.userModel.currentUser?.roles ?: emptyList()
         return when {
@@ -319,12 +328,7 @@ fun CampBnbApp(
         // notice resolves to, and these invisible frames open the view the notice
         // points at and pop themselves out of the stack.
         CorrespondenceGraph(
-            // Whether the live view acts as an owner, not whether the signed-in user may:
-            // switching views moves the tabs, so an entrant never reaches the sent notices.
-            // Read on each draw, since the view changes while the app runs.
-            ownerViewActive = {
-                currentRole() == UserRole.OWNER || currentRole() == UserRole.ADMIN
-            },
+            ownerViewActive = ownerViewActive,
             userId = deps.deviceID,
 
             userRepo = deps.userRepository,
@@ -376,9 +380,10 @@ fun CampBnbApp(
             },
         )
 
-        // Settings, the placeholder tabs, and the two QR bridges: the link of a
-        // code opened by the phone's own camera arrives on the same pending-screen
-        // bridge a notification tap uses.
+        // The profile view (which carries the whole settings surface), the reports
+        // screen, and the code-link route: the link of a code opened by the phone's
+        // own camera arrives here with the code's id, and one navigation both takes
+        // that frame off the stack and lands on the campsite it names.
         MiscGraph(
             onNavBack = {
                 nav.navigateUp()
@@ -535,13 +540,7 @@ fun CampBnbApp(
                 // Messages, Inbox and Bookings tabs: the same destinations, with
                 // a tap of a notice still running the app's own bridges above.
                 CorrespondenceGraph(
-                    // Whether the live view acts as an owner, not whether the signed-in
-                    // user may: switching views moves the tabs, so an entrant never reaches
-                    // the sent notices. Read on each draw, since the view changes while the
-                    // app runs.
-                    ownerViewActive = {
-                        currentRole() == UserRole.OWNER || currentRole() == UserRole.ADMIN
-                    },
+                    ownerViewActive = ownerViewActive,
                     userId = deps.deviceID,
 
                     userRepo = deps.userRepository,
@@ -604,8 +603,8 @@ fun CampBnbApp(
                     },
                 )
 
-                // The Profile, Reports and Flagged tabs, plus Settings behind
-                // Explore's settings button — as shared windows of the graph.
+                // The Profile and Reports windows, plus the code-link route, as the
+                // same graph mounted on the bar's navigation.
                 MiscGraph(
                     onNavBack = {
                         homeNav.navigateUp()

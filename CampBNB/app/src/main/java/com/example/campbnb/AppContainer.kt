@@ -228,7 +228,7 @@ object AppContainer: Dependencies {
         deviceID = DeviceId.get(context)
         currentUserId = deviceID
         // Notification settings are seeded here so the entrant's saved toggles are
-        // alive before the Settings screen first reads them.
+        // alive before the Profile view first reads them.
         notificationPreferencesService.loadNotificationSettings(
             deviceID,
             { enabled -> entrantSettings.applyLoadedNotificationSettings(enabled) },

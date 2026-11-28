@@ -56,7 +56,7 @@ import com.example.campbnb.viewModels.SettingsDisplayController
  * 25-11-26: Prompted Claude Sonnet 5.5 to write a standard app policy and format it for the
  * strings.xml file
  */
-/** The dropdown groups the Settings screen can mount, by stable name. */
+/** The dropdown groups a role's settings menu can name, by stable name. */
 enum class SettingsGroupId {
     APP_VIEW_SWITCH, ADMIN_SETTINGS, ENTRANT_SETTINGS, OWNER_SETTINGS
 }

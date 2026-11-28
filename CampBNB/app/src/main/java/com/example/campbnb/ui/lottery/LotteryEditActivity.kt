@@ -48,6 +48,8 @@ import com.example.campbnb.models.LotteryModel
 import com.example.campbnb.models.Role
 import com.example.campbnb.models.User
 import com.example.campbnb.models.ViewObserver
+import com.example.campbnb.ui.components.campsiteLabelOf
+import com.example.campbnb.ui.components.profileLabelOf
 import com.example.campbnb.ui.shared.AppViewModificationIsValidForCurrentWindowChecker
 import com.example.campbnb.viewModels.AppView
 import com.example.campbnb.viewModels.AppViewSetting
@@ -401,7 +403,7 @@ class LotteryEditActivity(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
-                        value = if (checkedInvitees.isEmpty()) "" else checkedInvitees.joinToString(", ") { it.name.ifBlank { it.id } },
+                        value = if (checkedInvitees.isEmpty()) "" else checkedInvitees.joinToString(", ") { profileLabelOf(it.id, listOf(it)) },
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Invite Owners") },
@@ -446,16 +448,10 @@ class LotteryEditActivity(
                                             )
                                             Column {
                                                 Text(
-                                                    text = candidate.name.ifBlank { candidate.id },
+                                                    text = profileLabelOf(candidate.id, listOf(candidate)),
                                                     style = MaterialTheme.typography.bodyLarge,
                                                     fontWeight = FontWeight.Medium
                                                 )
-                                                if (candidate.name.isNotBlank()) {
-                                                    Text(
-                                                        text = candidate.id,
-                                                        style = MaterialTheme.typography.bodySmall
-                                                    )
-                                                }
                                             }
                                         }
                                     },
@@ -599,8 +595,7 @@ class LotteryEditActivity(
                         controller.forceCloseLottery(
                             lottery = closingLottery,
                             nameOfCampsite = { id ->
-                                ownerCampsitesList.firstOrNull { it.id == id }?.campName
-                                    ?: id
+                                campsiteLabelOf(ownerCampsitesList.firstOrNull { it.id == id })
                             },
                             onDone = { stored ->
                                 if (stored) {

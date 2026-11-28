@@ -28,6 +28,8 @@ import com.example.campbnb.models.BookingCardData
 import com.example.campbnb.models.ReservationStatus
 import com.example.campbnb.models.UserModel
 import com.example.campbnb.ui.inbox.CorrespondenceTabs
+import com.example.campbnb.ui.components.campsiteLabelOf
+import com.example.campbnb.ui.components.describeLotteryEntryStatus
 import com.example.campbnb.ui.components.unresolvableProfileLabel
 import com.example.campbnb.ui.screens.BookingTab
 import com.example.campbnb.ui.screens.BookingsScreen
@@ -276,11 +278,11 @@ fun NavGraphBuilder.CorrespondenceGraph(
                             onSuccess = { allCampsites ->
 
                                 confirmedBookings = confirmedReservations.map { reservation ->
-                                    val campsiteName = allCampsites
-                                        .firstOrNull {
+                                    val campsiteName = campsiteLabelOf(
+                                        allCampsites.firstOrNull {
                                             it.id == reservation.campsiteId
                                         }
-                                        ?.campName ?: "Campsite"
+                                    )
 
                                     BookingCardData(
                                         id = reservation.lotteryEntryId,
@@ -296,11 +298,11 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                 }
 
                                 pastBookings = pastReservations.map { reservation ->
-                                    val campsiteName = allCampsites
-                                        .firstOrNull {
+                                    val campsiteName = campsiteLabelOf(
+                                        allCampsites.firstOrNull {
                                             it.id == reservation.campsiteId
                                         }
-                                        ?.campName ?: "Campsite"
+                                    )
 
                                     BookingCardData(
                                         id = reservation.lotteryEntryId,
@@ -364,24 +366,22 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                                     }
 
                                                     val campsiteNames = lottery.campsiteIds
-                                                        .mapNotNull { campsiteId ->
-                                                            allCampsites.firstOrNull {
-                                                                it.id == campsiteId
-                                                            }?.campName
-                                                        }
-                                                        .ifEmpty {
-                                                            listOf("Campsite")
+                                                        .map { campsiteId ->
+                                                            campsiteLabelOf(
+                                                                allCampsites.firstOrNull {
+                                                                    it.id == campsiteId
+                                                                }
+                                                            )
                                                         }
 
+                                                    // Which states get a card at all stays this
+                                                    // listing's decision; the words are the app's
+                                                    // own, spelled once.
                                                     val cardStatus = when (entry.status) {
-                                                        LotteryEntryStatus.WAITING_FOR_DRAW ->
-                                                            "Waiting for draw"
-
-                                                        LotteryEntryStatus.WON_AWAITING_RESPONSE ->
-                                                            "Won — response needed"
-
+                                                        LotteryEntryStatus.WAITING_FOR_DRAW,
+                                                        LotteryEntryStatus.WON_AWAITING_RESPONSE,
                                                         LotteryEntryStatus.ACCEPTED ->
-                                                            "Select dates"
+                                                            describeLotteryEntryStatus(entry.status)
 
                                                         else -> null
                                                     }

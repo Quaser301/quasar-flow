@@ -389,7 +389,7 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   `IllegalArgumentException("A lottery must cover at least one campsite")` (the primary
   owner may remove any campsite as long as one remains); otherwise save
   `lottery.withCampsiteIds(that list)` (only the campsite field changes — `models.md`).
-- `forceCloseLottery(lottery, nameOfCampsite: (String) -> String = { id -> id }, onDone: (Boolean) -> Unit = {})`:
+- `forceCloseLottery(lottery, nameOfCampsite: (String) -> String = { _ -> "the campsite" }, onDone: (Boolean) -> Unit = {})`:
   force-close and draw NOW (feature 1). Read the entrant list for the id (read failure →
   status message + `onDone(false)`, nothing drawn); the draw = up to `numberOfWinners` of
   the DISTINCT entrant userIds in arbitrary order; closed =
@@ -406,7 +406,9 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   not be updated: " + <msg>` (`"Unknown error"` when the failure names none) and `onDone(false)` —
   the lottery IS drawn and saved, only the entrants' half of it did not land. Only when every entry
   is updated does it notify one `LotteryDrawn(closed.id,
-  `closed.campsiteIds.map(nameOfCampsite).joinToString(", ")`, winnerIds,
+  `closed.campsiteIds.map(nameOfCampsite).joinToString(", ")` — the default names no place
+  in the notices' own words rather than echoing a key: the entrants hear the draw, and only
+  the admin's debug view reads keys —, winnerIds,
   loserIds = entrants minus winners)`, set the status message
   `"The lottery was closed and drawn"`, and answer `onDone(true)`. The rewritten window is
   exactly what makes `closed.statusAt(clock()) == BOOKING` at models.md's boundaries.

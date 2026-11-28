@@ -36,6 +36,8 @@ import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.LotteryModel
 import com.example.campbnb.ui.components.GradientButton
+import com.example.campbnb.ui.components.campsiteLabelOf
+import com.example.campbnb.ui.components.describeLotteryStatus
 import com.example.campbnb.ui.shared.AppViewModificationIsValidForCurrentWindowChecker
 import com.example.campbnb.ui.theme.ScreenGradient
 import com.example.campbnb.viewModels.AppView
@@ -50,8 +52,9 @@ import java.util.TimeZone
  * the lottery lists them. PURE, so the names can be pinned without a device.
  *
  * @param campsiteIds The campsites the lottery covers, by id.
- * @param nameOfCampsite Resolves an id to the name it is known by; a nameless id is
- *     answered with the id itself, which is the only thing left to show.
+ * @param nameOfCampsite Resolves an id to the name it is known by; a reference the
+ *     caller cannot name is answered with whatever placeholder the caller is allowed to
+ *     show. No caller hands the raw key: only the admin's debug view reads keys at all.
  */
 fun campsiteNamesLine(campsiteIds: List<String>, nameOfCampsite: (String) -> String): String =
     campsiteIds.map(nameOfCampsite).joinToString(", ").ifEmpty { "None" }
@@ -179,11 +182,11 @@ class LotteryDetailsActivity(
                                 fontWeight = FontWeight.Bold
                             )
 
-                            InfoRow("Status", "${selectedLottery.statusAt(System.currentTimeMillis())}")
+                            InfoRow("Status", describeLotteryStatus(selectedLottery.statusAt(System.currentTimeMillis())))
                             InfoRow(
                                 "Campsite(s)",
                                 campsiteNamesLine(selectedLottery.campsiteIds) { id ->
-                                    campsitesById[id]?.campName ?: id
+                                    campsiteLabelOf(campsitesById[id])
                                 }
                             )
                             InfoRow("Number of Winners", "${selectedLottery.numberOfWinners}")

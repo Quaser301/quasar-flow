@@ -475,13 +475,15 @@ class LotteryController(
      *
      * @param lottery The lottery to force-close, as it is now.
      * @param nameOfCampsite Resolves the campsite names the notices carry; the caller
-     *     knows the lotteried campsites.
+     *     knows the lotteried campsites. A caller that names none gets the plain words
+     *     the notices use for an unnamed place, never a database key: the entrants hear
+     *     the draw, and only the admin's debug view reads keys.
      * @param onDone Called with whether the closed lottery was stored.
      */
 
     fun forceCloseLottery(
         lottery: Lottery,
-        nameOfCampsite: (String) -> String = { id -> id },
+        nameOfCampsite: (String) -> String = { _ -> "the campsite" },
         onDone: (Boolean) -> Unit = {}
     ) {
         repo.getEntries(

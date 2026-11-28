@@ -41,8 +41,12 @@ import com.example.campbnb.data.NotificationPreferencesService
 import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.NotificationSettings
 import com.example.campbnb.models.ReservationModel
+import com.example.campbnb.ui.components.describeReservationStatus
 import com.example.campbnb.models.reservationCsvBytesOf
 import com.example.campbnb.models.reservationCsvFileName
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
@@ -374,6 +378,11 @@ private fun ReservationList(
     }
 }
 
+// The wall-clock date a reservation was booked on, in the app's own date words — the
+// stored epoch millis are a database value, not something a reader is shown.
+private fun describeBookingDate(createdAt: Long): String =
+    SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(createdAt))
+
 @Composable
 private fun ReservationCard(
     reservation: ReservationModel,
@@ -405,12 +414,6 @@ private fun ReservationCard(
                 fontWeight = FontWeight.SemiBold
             )
 
-            Text(
-                text = "Entrant ID: ${reservation.entrantId}",
-                fontSize = 11.sp,
-                color = Color.DarkGray
-            )
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -438,7 +441,7 @@ private fun ReservationCard(
                 )
 
                 Text(
-                    text = "Status: ${reservation.status}",
+                    text = "Status: ${describeReservationStatus(reservation.status)}",
                     fontSize = 11.sp
                 )
             }
@@ -450,14 +453,8 @@ private fun ReservationCard(
 
             Spacer(Modifier.height(3.dp))
 
-            // The lottery entry ID identifies the reservation's originating entry.
             Text(
-                text = "Reservation ID: ${reservation.lotteryEntryId}",
-                fontSize = 10.sp
-            )
-
-            Text(
-                text = "Booking Date: ${reservation.createdAt}",
+                text = "Booked on ${describeBookingDate(reservation.createdAt)}",
                 fontSize = 10.sp
             )
 

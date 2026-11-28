@@ -389,15 +389,18 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
     The load, in order: `reservationRepo.getForEntrant(entrantId = userId, …)` splits the viewer's
     reservations — `PENDING` and `ACTIVE` → CONFIRMED cards (`status = "Confirmed"`), `PAST` → PAST
     cards (`status = "Past"`); both take `id`/`lotteryEntryId` = the reservation's `lotteryEntryId`,
-    its `campsiteId`, `campsiteNames = listOf(name)` for that one campsite (falling back to
-    `"Campsite"`), and its `startDate`/`endDate`/`guests`. Then a nested `campsiteRepo.getAll` and
+    its `campsiteId`, `campsiteNames = listOf(name)` for that one campsite — the name read
+    through ui.components' `campsiteLabelOf`, so an unread reference draws `"unknown campsite"`
+    and a nameless record `"(no name)"`, and its `startDate`/`endDate`/`guests`. Then a nested `campsiteRepo.getAll` and
     `lotteryRepo.getAllLotteries` (kept as `lotteriesForBookings`) and `getEntriesByUser(userId)`
     build the PENDING half: only entries in `WAITING_FOR_DRAW`, `WON_AWAITING_RESPONSE` or
     `ACCEPTED` are considered, and each contributes at most one card — `id`/`lotteryEntryId` = the
     ENTRY's id, `lotteryId` = the entry's, `campsiteId` = the lottery's FIRST campsite id,
-    `campsiteNames` = the names of ALL the lottery's campsites (again falling back to
-    `"Campsite"`), `status` read off the entry (`"Waiting for draw"` / `"Won — response needed"` /
-    `"Select dates"`), `canSelectDates` true ONLY for `ACCEPTED`, `maxBookingDays` = the lottery's.
+    `campsiteNames` = the names of ALL the lottery's campsites (each read through
+    ui.components' `campsiteLabelOf`, so no card ever draws a raw key or an empty name),
+    `status` = ui.components' `describeLotteryEntryStatus` of the entry — the three states
+    listed above are the only ones that get a card at all —, `canSelectDates` true ONLY for
+    `ACCEPTED`, `maxBookingDays` = the lottery's.
     An ACCEPTED entry whose reservation ALREADY exists contributes nothing (a nested
     `getByLotteryEntry` answers that; its failure Toasts `"Could not check an existing reservation:
     <msg>"` and drops the card) — an accepted win stays in Pending only until a booking exists.
@@ -746,9 +749,10 @@ caller's fallback for a viewer who may not read a raw key. A listing that never 
 them up drew that fallback for every reference — the reported missing recipient names. RECEIVED = `ReceivedNoticesTab(userId, notificationController, onNavToNotif,
 deleteNotice)`; MESSAGES = `MessagesTab(openReservationId, userId, controller)`), every
 other viewer gets TWO (NOTIFICATIONS = the received notices). The VIEW decides this, not
-the signed-in role — both mounts pass `ownerViewActive = { currentRole() ==
-UserRole.OWNER || currentRole() == UserRole.ADMIN }`, where `currentRole()` is the app
-root's derivation from the live `AppView` setting — so switching views moves the tabs and
+the signed-in role — the app root spells `ownerViewActive` ONCE as a value
+(`{ currentRole() == UserRole.OWNER || currentRole() == UserRole.ADMIN }`, where `currentRole()`
+is the app root's derivation from the live `AppView` setting) and both mounts pass that
+same value — so switching views moves the tabs and
 an entrant never reaches the sent notices. Under the HOME mount the correspondence graph is
 also handed the app-level chat state — `openChatHere: (String?) -> Unit` (writes
 `AppContainer.openChatReservationId`; null closes the chat) and `chatOpenFor: () -> String?`

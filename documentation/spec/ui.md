@@ -51,6 +51,28 @@ also holds the shared widgets (`GradientButton`, `BackArrow`, `TextField`…, dr
   only a viewer whose view is the admin's gets the key.
 Both PURE, directly unit-reachable (build `User`s per models.md).
 
+`ui.components/CampsiteLabel.kt`:
+- `fun campsiteLabelOf(campsite: Campsite?): String` — no record found → `"unknown campsite"`;
+  the record's `campName` TRIMMED and empty → `"(no name)"`; otherwise the TRIMMED name.
+  NO raw database key is ever drawn: a campsite reference is a name or a placeholder, and
+  only the admin's debug view reads keys at all — it reads them from the records, never
+  through a name. PURE, directly unit-reachable (build `Campsite`s per models.md).
+
+`ui.components/StatusLabel.kt` — TOTAL enum→words maps, pure, the app's own vocabulary:
+- `fun describeLotteryStatus(status: LotteryStatus): String` — UPCOMING→`"Not open yet"`,
+  OPEN→`"Open for entries"`, DRAWN→`"Entries drawn"`, BOOKING→`"Booking window open"`,
+  CLOSED→`"Closed"`.
+- `fun describeReservationStatus(status: ReservationStatus): String` — PENDING→`"Awaiting
+  confirmation"`, ACTIVE→`"Confirmed"`, PAST→`"Completed"`, CANCELLED→`"Cancelled"`,
+  REJECTED→`"Declined"`.
+- `fun describeLotteryEntryStatus(status: LotteryEntryStatus): String` — WAITING_FOR_DRAW→
+  `"Waiting for draw"`, WON_AWAITING_RESPONSE→`"Won — response needed"`, ACCEPTED→`"Select
+  dates"`, DECLINED→`"Declined"`, NOT_SELECTED→`"Not selected"`. Which states a listing
+  SHOWS stays the listing's decision (the bookings cards draw only the first three); the
+  words are spelled once here.
+The enum spellings are the database's vocabulary and are never drawn for a person reading
+their own lottery, reservation or booking. PURE, directly unit-reachable.
+
 ### ui.shared — role maps (second spelling) and small providers
 
 `ui.shared/RoleMapping.kt` carries the SAME pairs in standalone-function style, and these
@@ -227,7 +249,15 @@ and defaulted `csvPreferences`/`currentUserId`/`fileDownloadWriter` (which defau
 stand-ins). Its private parts are `CampsiteSelector`, `ReservationFilterTabs`, `ReservationTab`,
 `ReservationList`, `ReservationCard`; the reject affordance is drawn only when
 `viewerIsOwner AND selectedFilter == ReservationFilter.PENDING` — an owner may reject a stay whose
-dates have not started, and nothing else. `ui.screens/DeviceSignInScreen.kt`, `QrScannerScreen.kt`,
+dates have not started, and nothing else. The card draws NO opaque key: no entrant key and
+no lottery-entry key are shown (neither named anyone as drawn — naming the entrant to an
+owner would need a name channel and is PARKED, see the record), its status is drawn
+through `describeReservationStatus`, and the stored booking timestamp is drawn as a date
+through the screen's own `describeBookingDate` (a `SimpleDateFormat` over the epoch millis,
+device-local — a booking is a wall-clock event, unlike the picker boundaries above which are
+kept on the UTC basis). The stay's own `From:`/`Until:` rows still draw the stored
+`yyyy-MM-dd` text as-is: those are dates a reader needs exactly, not keys, and re-writing
+them is a product decision left for the owner. `ui.screens/DeviceSignInScreen.kt`, `QrScannerScreen.kt`,
 `SetUpScreens.kt` (StartScreen/SignUpScreen/RoleSelectScreen) — Composables, contract = their call sites in app.md.
 `QrScannerScreen` also opens the device camera via androidx.camera when the screen opens and
 draws its live preview once the preview surface arrives (US 01.05.02, live scanner). The ask
@@ -517,7 +547,14 @@ it unchecked is what does that. Either edit path loads the names through control
 `loadCampsitesCoveredBy`, not only the viewer's own, and the MONITOR's card for a lottery
 names EVERY campsite id that lottery covers the same way — a listing that only reads one
 owner's own has no name for the campsites the invited owners own and draws the record's
-key, which is what the owners saw as UUIDs;
+key, which is what the owners saw as UUIDs; since that fix the names of BOTH details and
+monitor screens are read through ui.components' `campsiteLabelOf`, so an unread reference
+draws `"unknown campsite"` and a nameless record draws `"(no name)"` — no lottery screen
+draws a raw key at all, and a lottery's state is drawn in the app's own words through
+`describeLotteryStatus`, never as the enum spelling; the edit's invitation picker names
+each candidate through `profileLabelOf` and draws NO key under the name (the raw UUID row
+under every candidate was the owner's view of a database value), and its force-close hands
+`forceCloseLottery` a resolver built the same way;
 edit's invited-owner panel is a FIXED-VISIBLE-HEIGHT scrollable sheet, not a dropdown:
 six rows visible at 56.dp each (sheet height = `rowHeight × visibleRows`, and the
 multiplication is only ever Dp × Int), rows full-width at one row height with a checkbox

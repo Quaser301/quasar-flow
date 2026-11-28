@@ -32,6 +32,8 @@ import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.LotteryModel
 import com.example.campbnb.models.LotteryStatus
 import com.example.campbnb.models.ViewObserver
+import com.example.campbnb.ui.components.campsiteLabelOf
+import com.example.campbnb.ui.components.describeLotteryStatus
 import com.example.campbnb.ui.shared.AppViewModificationIsValidForCurrentWindowChecker
 import com.example.campbnb.ui.shared.observeModel
 import com.example.campbnb.viewModels.AppView
@@ -146,7 +148,11 @@ class LotteryMonitorActivity(
                     .fillMaxWidth()
             ) {
                 items(model.lotteryList) { lottery ->
-                    val campsiteNames = lottery.campsiteIds.map { id -> campsitesMap[id]?.campName ?: id }
+                    val campsiteNames = lottery.campsiteIds.map { id -> campsiteLabelOf(campsitesMap[id]) }
+                    // The state is read once per card: the label and the Delete control
+                    // describe the same card, and two clock reads could disagree mid-frame
+                    // and offer a control that does not match the words above it.
+                    val lotteryState = lottery.statusAt(System.currentTimeMillis())
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -170,7 +176,7 @@ class LotteryMonitorActivity(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Status: ${lottery.statusAt(System.currentTimeMillis())}",
+                                    text = "Status: ${describeLotteryStatus(lotteryState)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium
@@ -202,7 +208,7 @@ class LotteryMonitorActivity(
                             // longer be joined, edited or drawn, so it is only clutter
                             // in this list: deleting it is the one thing an owner may
                             // do with it, and the card answers by simply going away.
-                            if (lottery.statusAt(System.currentTimeMillis()) == LotteryStatus.CLOSED) {
+                            if (lotteryState == LotteryStatus.CLOSED) {
                                 Button(
                                     onClick = { controller.deleteLottery(lottery) },
                                     modifier = Modifier.testTag("lottery_delete_closed").padding(start = 8.dp)
