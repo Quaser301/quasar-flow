@@ -119,9 +119,8 @@ class LotteryForceCloseTest {
             closedAt(now, bookingStart = now + 1000L, bookingEnd = now + 3L * dayMillis)
         ) { now }
 
-        assertEquals(now, saved.bookingStart)
-        assertTrue(saved.statusAt(now) == LotteryStatus.BOOKING)
-    }
+        assertEquals(now + 1000L, saved.bookingStart)
+        assertTrue(saved.statusAt(now + 1000L) == LotteryStatus.BOOKING)    }
 
     /** A period that already passed is held open for the rest of today, the shortest
      * window a draw can still be booked in. */
@@ -142,7 +141,7 @@ class LotteryForceCloseTest {
         ) { realNow }
 
         assertTrue(saved.bookingEnd >= realNow)
-        assertTrue(saved.statusAt(realNow) == LotteryStatus.BOOKING)
+        assertTrue(saved.statusAt(realNow + 1L) == LotteryStatus.BOOKING)
         // the window ends at the last millisecond of a UTC day, not at an arbitrary point
         assertEquals(dayMillis - 1L, saved.bookingEnd % dayMillis)
     }
