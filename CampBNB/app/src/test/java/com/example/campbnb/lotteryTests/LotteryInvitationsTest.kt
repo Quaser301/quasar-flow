@@ -7,6 +7,7 @@ import com.example.campbnb.database.QueryEngine
 import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.LotteryModel
+import com.example.campbnb.models.DateUtils
 
 import io.mockk.every
 import io.mockk.mockk
@@ -32,17 +33,24 @@ class LotteryInvitationsTest {
         invited: List<String>,
         joined: List<String>,
         campsiteIds: List<String> = listOf("camp-one")
-    ) = Lottery(
-        ownerId = ownerId,
-        campsiteIds = campsiteIds,
-        registrationStart = System.currentTimeMillis() + 1000L,
-        registrationEnd = System.currentTimeMillis() + 600000L,
-        bookingStart = System.currentTimeMillis() + 1200000L,
-        bookingEnd = System.currentTimeMillis() + 1800000L,
-        numberOfWinners = 1,
-        invitedOwnerIds = invited,
-        joinedOwnerIds = joined
-    )
+    ): Lottery {
+        val now = System.currentTimeMillis()
+        val bookingEnd = now + 1_800_000L
+
+        return Lottery(
+            ownerId = ownerId,
+            campsiteIds = campsiteIds,
+            registrationStart = now + 1_000L,
+            registrationEnd = now + 600_000L,
+            bookingStart = now + 1_200_000L,
+            bookingEnd = bookingEnd,
+            availableStartDate = DateUtils.utcDate(bookingEnd + 86_400_000L),
+            availableEndDate = DateUtils.utcDate(bookingEnd + 5L * 86_400_000L),
+            numberOfWinners = 1,
+            invitedOwnerIds = invited,
+            joinedOwnerIds = joined
+        )
+    }
 
     /** A controller over a stubbed repository; nothing touches Firestore. */
     private fun controllerOn(
