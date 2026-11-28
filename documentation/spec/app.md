@@ -29,7 +29,7 @@ Written against branch `wyatt-us-01.05.02` (tip `03519ac` plus working tree), 20
 waiting), `onPendingRouteHandled: () -> Unit` (clears the pending screen once the graph
 opens it), `var currentUserId: String`, `currentUserIsOwner: Boolean`,
 `notificationRepository`, `userRepository`, `reservationRepository`, `messageRepository`,
-`campsiteRepository`, `lotteryRepository`, `notificationController`, `adminController`, `messageController`,
+`campsiteRepository`, `campsiteRemovalRepository`, `lotteryRepository`, `notificationController`, `adminController`, `messageController`,
 `userController`, `messageNotificationAdapter`, `appViewSettings: AppViewSettingController`,
 `entrantSettings: EntrantSettingsController`, `ownerSettings: OwnerSettingsController`,
 `notificationPreferencesService`, `appSettingsService`, `fileDownloadWriter: FileDownloadWriter`.
@@ -37,8 +37,10 @@ Main's US 02.08.02 added three more to this seam — `availability: Availability
 `lotteryController: LotteryController`, `reservationController: ReservationController` — because
 the bookings and reservations views now read bookings through the controllers rather than
 reaching the repositories themselves (see the BOOKINGS and RESERVATIONS mounts below). This
-branch added one more to the same seam — `lotteryRepository: LotteryRepository` — because the
-lottery graphs and the invitation panel were each building their own copy of that boundary;
+branch added two more to the same seam — `lotteryRepository: LotteryRepository` and
+`campsiteRemovalRepository: CampsiteRemovalRepository` — because the
+lottery graphs and the invitation panel were each building their own copy of the first
+boundary and the admin controller was defaulting its own copy of the second;
 the seam's own contract ("receive or read the supplied value instead of creating their own
 copy") is what they now follow. The
 session values the app itself owns (`cameraRefused`, `homeTab`, `openChatReservationId`,
@@ -69,6 +71,9 @@ file's ctor exactly — these calls are the authoritative seam record):
 - `availability = Availability(Database.Campsites.readEngine())` — main's US 02.08.02 made the
   open-date half a shared service rather than something a screen builds, because the booking flow
   needs it alongside the lottery.
+- `campsiteRemovalRepository = CampsiteRemovalRepository()` — the clean-up boundary ONCE here
+  (data.md); it wraps the existing reservation and lottery engines rather than holding its own,
+  so an admin's whole-record deletion reaches the same storage the rest of the app reads.
 - `lotteryRepository = LotteryRepository()` — the boundary ONCE here; the lottery controller,
   the admin controller, the lottery graphs and the invitation panel all receive it through
   `Dependencies` (the seam's contract; the copies the graphs used to build are gone).
@@ -84,9 +89,10 @@ file's ctor exactly — these calls are the authoritative seam record):
   the UserController IS the opt-out check (US 01.10.01: users who turned notifications
   off still get the in-app record but no banner).
 - `adminController = AdminController(userController, userRepository, campsiteRepository,
-  lotteryRepository, notificationController)` — the removal boundary keeps its own default
-  (`CampsiteRemovalRepository()`), the one repository this seam does NOT carry; nothing else
-  builds one.
+  lotteryRepository, notificationController, campsiteRemovalRepository)` — the removal
+  boundary is now the seam's own member (`campsiteRemovalRepository = CampsiteRemovalRepository()`
+  built ONCE here, like every other boundary); `AdminController` no longer defaults one, so
+  nothing outside the seam can quietly open its own copy.
 - `messageController = MessageController(repo = messageRepository, reservationRepository =
   reservationRepository, notifier = messageNotificationAdapter, campsiteNameLookup = …)` —
   the lookup lambda: blank campsite id → `onName("")`; else
@@ -510,36 +516,42 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   (`deps.appViewSettings.viewSetting.collectAsStateWithLifecycle()` → `roleFor(…)`) — not
   the role captured in the route. Loads `getAll` then (found) `getAllRatings` filtered to
   the id; average `0.0` when none; details built as `CampsiteDetails(...)` with
-  `tags = (campsite.tags + campsite.campAmenities).distinct()`; error strings exact:
+  `tags = campsite.tags` and `amenities = campsite.campAmenities` — the two halves of the
+  record stay SEPARATE so the page draws them as two chip sections and an admin can take
+  either one out; error strings exact:
   `"Campsite could not be found."`, `"Could not load campsite: …"`, `"Could not load
   campsite ratings: …"`. Once `campsiteModel.ratingCount(id) > 0`, re-show with the MODEL's
   average/count (`.copy`), so stars update right after rating. Policy actions act on the
   SAVED record (`policyCampsite`), never the drawn one: `onDeleteSite`→
-  `deps.adminController.removeCampsite(target, reason, deps.currentUserId)` Toast
-  `"Removed the site and told its owner."`/`"Could not remove the site."`; `onRemoveTag`→
-  `removeTag(target, tag, reason, …)` Toast `"Removed the tag and told the site's owner."`/`"Could not remove the tag."`
-  (controller.md owns the record-building rules). A tag removal RELOADS the page: the node's
-  listing read is one step (`reloadListing()`) that the node runs when the page opens AND again
-  after a successful `removeTag`, so the page re-reads the SAVED record and the tag that was
-  taken out is gone from the drawn chips — the page drew its tags when it opened, and the
-  removal edited the record, not that copy. The reload re-runs the same `getAll` + ratings
-  read, so a failed reload keeps the last good view and its own error strings. The picture
+  `deps.adminController.deleteCampsite(route.campsiteId, reason)` — the whole-record
+  deletion that cascades through `deps.campsiteRemovalRepository` (controller.md's rules
+  own what it cancels and updates); Toast `"Site Removed"` on success and the message the
+  controller answers with on failure. The older `removeCampsite` spelling in these notes was
+  the DOCUMENTATION being stale: the cascade delete IS the correct action here, and
+  `AdminController` now takes its `CampsiteRemovalRepository` from the seam
+  (`deps.campsiteRemovalRepository`, `AppContainer` builds it once) rather than defaulting
+  one of its own. `onRemoveAttribute`→
+  `removeAttribute(target, attribute, reason, …)` Toast `"Removed the attribute and told
+  the site's owner."`/`"Could not remove the attribute."`
+  (controller.md owns the record-building rules). An attribute removal RELOADS the page: the
+  node's listing read is one step (`reloadListing()`) that the node runs when the page opens
+  AND again after a successful `removeAttribute`, so the page re-reads the SAVED record and
+  the attribute that was taken out is gone from the drawn chips — the page drew its words
+  when it opened, and the removal edited the record, not that copy. The reload re-runs the
+  same `getAll` + ratings read, so a failed reload keeps the last good view and its own error
+  strings. The picture
   (US 03.03.01): the header's picture is clickable ONLY for an admin viewing a campsite that
   HAS one (`role == UserRole.ADMIN && campsite.imageUrl` not blank — otherwise the callback is
   `null` and the picture is inert); tapping it opens the shared `AdminImageRemoval` panel
   (ui.md), whose confirm calls `onRemoveImage(reason)` — the node runs
   `admin.removeImage(ImageKind.CAMPSITE, route.campsiteId, reason)`, toasts the message the
   controller answers with, and on success redraws the page with `imageUrl = ""` (the record
-  itself is cleared by the controller; the page only drops its own copy). DIVERGENCE, left as the owner's call rather
-  than silently changed: the live `onDeleteSite` calls `adminController.deleteCampsite(campsiteId, reason)`
-  — the whole-record deletion that cascades through `CampsiteRemovalRepository` (controller.md
-  documents BOTH `removeCampsite` as the policy action and `deleteCampsite` as the whole-record
-  deletion; only the second is wired here). The tag picker no longer guesses from the drawn
-  list: the graph passes `removableTags = policyCampsite?.tags ?: emptyList()` (the SAVED
-  record's own tags — what `removeTag` edits), and the screen's Remove Tag menu offers
-  exactly those, so an amenity the page shows beside them can no longer be picked and
-  answer the failure toast (the page's display fold stays; the menu and the removal now
-  agree). The action area is one hamburger per role (feature 2):
+  itself is cleared by the controller; the page only drops its own copy). The picker no
+  longer guesses from the drawn list: the graph passes
+  `removableAttributes = (policyCampsite?.tags ?: emptyList()) + (policyCampsite?.campAmenities
+  ?: emptyList())` (BOTH halves of the SAVED record — choosing a tag takes it out of the
+  listing's tags and choosing an amenity takes it out of its amenities), and the screen's
+  Delete Attribute menu offers exactly those. The action area is one hamburger per role (feature 2):
   the CAMPER's whole "Lottery" action Column exists ONLY while the campsite has a lottery
   active for the signed-in camper — the graph passes `lotteryButtonEnabled =
   detailsLotteryModel.entrantLottery != null` and the ui half gates the ENTIRE Column on it,

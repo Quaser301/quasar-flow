@@ -510,8 +510,9 @@ starts.
 `ui.campsite/CampsiteScreenData.kt`: `toCardData(campsite, model)` / `toCardList(campsites, model)`
 → `ui.screens.CampsiteCardData` (copy id/name/location/maxOccupancy + the MODEL's
 `averageRating`/`ratingCount` for that id) and `toDetails(campsite, model)` →
-`ui.details.CampsiteDetails` (same + `tags = campsite.tags` as stored — no amenities merge;
-the app.md Details-screen loader is the one that merges). PURE over plain `Campsite` values
+`ui.details.CampsiteDetails` (same + `tags = campsite.tags` and `amenities = campsite.campAmenities`
+as stored — the two halves stay SEPARATE, no merge; the app.md Details-screen loader passes
+them the same way). PURE over plain `Campsite` values
 + a `CampsiteModel` (fresh model ⇒ rating 0 / count 0 — models.md). Unit-reachable.
 `ui.campsite/CampsiteEditActivity.kt` declares `CampsiteRegistrationForm(onBack, onUpload(campsite, …), existingCampsite = default)` —
 the registration/edit form (register vs edit selected by the `existingCampsite` parameter).

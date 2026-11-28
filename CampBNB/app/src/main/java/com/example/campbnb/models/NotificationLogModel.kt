@@ -5,9 +5,6 @@ package com.example.campbnb.models
 
 import com.example.campbnb.notifications.NotificationRoutes
 import com.google.firebase.Timestamp
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import com.example.campbnb.controller.NotificationController
 
 /**
@@ -117,7 +114,7 @@ private fun describeSavedAt(sentAt: Timestamp?): String {
     if (sentAt == null) {
         return "no saved timestamp"
     }
-    return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(sentAt.seconds * 1000L))
+    return DateUtils.logTimeText(sentAt.seconds * 1000L)
 }
 
 /**

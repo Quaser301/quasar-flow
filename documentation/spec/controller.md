@@ -106,7 +106,7 @@ Audience — exact per intent (`recipientsOf`, then blank-drop + distinct):
 | MessageArrived | only `message.recipientId` |
 | LotteryDrawn | `winnerIds` + `loserIds` minus any name also in winners (an entrant in both lists is told only they won) |
 | LotteryInvited | `lottery.invitedOwnerIds` minus `lottery.ownerId` (the selecting owner is the cause, never told) |
-| CampsitePolicyRemoved / CampsiteTagRemoved | only `campsite.ownerId` (the admin actor is the cause) |
+| CampsitePolicyRemoved / CampsiteAttributeRemoved | only `campsite.ownerId` (the admin actor is the cause) |
 
 Record wording — exact per family (`recordFor`; a family not listed for a type throws
 `IllegalArgumentException`):
@@ -139,10 +139,10 @@ Record wording — exact per family (`recordFor`; a family not listed for a type
   `"<lottery.id>_<recipientId>_INVITE"`.
 - Policy notices (`type = OWNER_NOTICE` — deliberately NOT a new type; the channel reuses
   the owner-notice category): `<place>` = `campsite.campName` or `the campsite` when blank.
-  - Whole listing (removedTag blank): title `Your campsite was removed`;
+  - Whole listing (removedAttribute blank): title `Your campsite was removed`;
     body `Your campsite <place> was removed from the app because <policyReasonText(reason)>.`
-  - One tag: title `A tag was removed from your campsite`;
-    body `The tag <removedTag> was removed from your campsite <place> because <policyReasonText(reason)>.`
+  - One attribute (a tag or an amenity): title `An attribute was removed from your campsite`;
+    body `The attribute <removedAttribute> was removed from your campsite <place> because <policyReasonText(reason)>.`
   - `senderId = actorUserId` (the admin), `campsiteName = <place>`.
 
 `sendNotice` is the one entry point for an event that has NO `NotificationIntent` of its own
@@ -172,9 +172,9 @@ class AdminController(private val userController: UserController,
     private val campsiteRepo: CampsiteRepository,
     private val lotteryRepo: LotteryRepository,
     private val notifier: NotificationController,
-    private val removalRepo: CampsiteRemovalRepository = CampsiteRemovalRepository())
+    private val removalRepo: CampsiteRemovalRepository)
 fun removeCampsite(campsite, reason: PolicyReason, actorUserId, onDone: (Boolean) -> Unit = {})
-fun removeTag(campsite, tag: String, reason: PolicyReason, actorUserId, onDone: (Boolean) -> Unit = {})
+fun removeAttribute(campsite, attribute: String, reason: PolicyReason, actorUserId, onDone: (Boolean) -> Unit = {})
 fun deleteProfile(userId, reason: RemovalReason?, onDone: (Boolean, String) -> Unit)
 fun deleteCampsite(campsiteId, reason: RemovalReason?, onDone: (Boolean, String) -> Unit)
 fun removeImage(kind: ImageKind, sourceId: String, reason: RemovalReason?, onDone: (Boolean, String) -> Unit)
@@ -182,22 +182,27 @@ fun removeOwner(userId, reason: RemovalReason?, onDone: (Boolean, String) -> Uni
 ```
 
 One class carries both kinds of admin action. The policy actions (`removeCampsite`,
-`removeTag`) name an app-policy `PolicyReason` and tell the listing's own creator; they do
+`removeAttribute`) name an app-policy `PolicyReason` and tell the listing's own creator; they do
 NOT ask `isAdmin()` — the graph that offers them has already established the role. The
 removals (`deleteProfile`, `deleteCampsite`) are the whole-record deletions: each one DOES
 ask `userController.isAdmin()` first, names an optional `RemovalReason` (see `models.md`),
-and answers through `onDone` with a message the screen can show.
+and answers through `onDone` with a message the screen can show. The clean-up half those
+removals reach (`removalRepo`) is the app seam's own `CampsiteRemovalRepository` — the
+constructor takes no default, so nothing outside the seam can open a copy of its own.
 
 - `removeCampsite`: deletes at `campsite.id`. Store failure → `onDone(false)` and NO
   notice (an action that did not happen is never announced). Success → tell the
   `CampsitePolicyRemoved` event, THEN `onDone(true)`; a notice failure does not undo the
   action (`notify`'s own `onDone` is omitted here).
-- `removeTag`: `tag` not in `campsite.tags` → `onDone(false)`, nothing written (a blank
-  tag on an untagged listing is the same refusal). Otherwise a rebuilt `Campsite` equal in
-  every field except `tags` minus that tag, with `kept.id = campsite.id` explicitly carried
-  — same record, one tag fewer; an edit must not open a second listing. Save failure →
-  false. Success → the `CampsiteTagRemoved` event carries the ORIGINAL campsite (the notice
-  describes what happened to it), then true.
+- `removeAttribute`: `attribute` in NEITHER `campsite.tags` NOR `campsite.campAmenities` →
+  `onDone(false)`, nothing written (a blank attribute on a listing that carries neither is the
+  same refusal). Otherwise a rebuilt `Campsite` equal in every field except the ONE half the
+  chosen word lives in — `tags` minus that word when it was a tag, `campAmenities` minus it
+  when it was an amenity (filtering both halves is the same effect: a word only ever drops
+  from the list that held it), with `kept.id = campsite.id` explicitly
+  carried — same record, one attribute fewer; an edit must not open a second listing. Save
+  failure → false. Success → the `CampsiteAttributeRemoved` event carries the ORIGINAL campsite
+  (the notice describes what happened to it), then true.
 - `deleteProfile`: refused (nothing written, message names why) when `!isAdmin()`
   (`Only an admin can delete profiles`), `userId` blank (`No profile selected`), `userId` is
   the signed-in user (`You cannot delete your own profile here`), the profile is gone

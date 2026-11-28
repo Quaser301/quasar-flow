@@ -34,6 +34,17 @@ object DateUtils {
      */
     fun utcDateFormatter(): java.text.SimpleDateFormat = utcFormatter()
 
+    // The stamp a notification log line writes beside a saved notice. Device basis, like
+    // today(): the log shows a reader the clock of the device they are holding, not the
+    // calendar the reservation rules are kept on.
+    private fun logFormatter() = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+
+    /**
+     * Formats [epochMillis] as yyyy-MM-dd HH:mm — the stamp a notification log line
+     * writes beside a saved notice.
+     */
+    fun logTimeText(epochMillis: Long): String = logFormatter().format(Date(epochMillis))
+
     /**
      * The first millisecond of the UTC day [isoDate] names.
      *

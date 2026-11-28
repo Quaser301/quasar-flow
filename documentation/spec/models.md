@@ -154,6 +154,7 @@ object DateUtils {
     fun today(): String                                      // device timezone, "yyyy-MM-dd"
     fun isoTextUtc(epochMillis: Long): String                // "yyyy-MM-dd" on the UTC basis
     fun utcDateFormatter(): java.text.SimpleDateFormat       // fresh UTC-basis formatter, NOT lenient
+    fun logTimeText(epochMillis: Long): String               // "yyyy-MM-dd HH:mm", device timezone
     fun utcDayStartMillis(isoDate: String): Long             // first millis of that UTC day
     fun datesBetween(start: String, end: String): List<String>  // INCLUSIVE both ends, in order
 }
@@ -164,7 +165,10 @@ object DateUtils {
   string will not parse — the word the reservation rules ask their callers with.
 - Two bases, deliberately apart: `today()` and `datesBetween` work in the DEVICE timezone;
   the `utc*` members are pinned to UTC — the basis the date pickers keep their boundaries
-  on and the reservation rules parse stored dates against.
+  on and the reservation rules parse stored dates against. `logTimeText` is on the DEVICE
+  basis like `today()`: it is the stamp a notification log line writes beside a saved notice,
+  and a reader holding the device reads their own clock there. It exists so that format is
+  named ONCE — the log line no longer builds its own `SimpleDateFormat`.
 - Every date the app stores/compares is an ISO `yyyy-MM-dd` string; string comparison is
   the intended order relation everywhere.
 
@@ -404,7 +408,7 @@ sealed interface NotificationIntent {
                             val winnerIds: List<String>, val loserIds: List<String>)
     data class LotteryInvited(val lottery: Lottery)
     data class CampsitePolicyRemoved(val campsite: Campsite, val reason: PolicyReason, val actorUserId: String)
-    data class CampsiteTagRemoved(val campsite: Campsite, val tag: String,
+    data class CampsiteAttributeRemoved(val campsite: Campsite, val attribute: String,
                                   val reason: PolicyReason, val actorUserId: String)
 }
 ```
