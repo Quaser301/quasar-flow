@@ -386,6 +386,16 @@ fun CampBnbApp(
             navToCampsiteDetails = { role, id ->
                 nav.navigate(Screen.CampsiteDetailsScreen(role, id))
             },
+            openCampsiteFromCode = { role, id ->
+                // The code's own typed frame is taken out of the stack by the SAME
+                // navigation that lands on the campsite: the frame carries the code's
+                // id, so it stays (a tap names the code it opened), and a pop asked
+                // of a separate navigation is a move the following push may not
+                // keep — which is what left the user back at Home.
+                nav.navigate(Screen.CampsiteDetailsScreen(role, id)) {
+                    popUpTo(Screen.QrLinkRoute(id)) { inclusive = true }
+                }
+            },
             navToMyCampsites = {
                 nav.navigate(Screen.MyCampsites)
             },
@@ -548,14 +558,10 @@ fun CampBnbApp(
                     onNavBack = {
                         homeNav.navigateUp()
                     },
-                    // The whole notice path lives on the bar's own navigation: the frame a
-                    // tap pushes, the pop that clears it, and the reservations view it then
-                    // opens all sit on homeNav, so one back press returns the viewer to the
-                    // tab they tapped from. Splitting the path across the app's navigation
-                    // left frames on a stack the bar's back controls never pop.
-                    popNoticeFrame = {
-                        homeNav.navigateUp()
-                    },
+                    // A notice that names the reservations view names the bar's own tab
+                    // for it: the tap is one move on the bar's navigation, exactly like
+                    // moving between any two other tabs, so the back press that undoes it
+                    // is one press and lands on the tab the notice was tapped from.
                     navToNotif = { screen ->
                         homeNav.navigate(screen)
                     },
@@ -606,6 +612,14 @@ fun CampBnbApp(
                     },
                     navToCampsiteDetails = { role, id ->
                         nav.navigate(Screen.CampsiteDetailsScreen(role, id))
+                    },
+                    // A code's link is queued on the app's own navigation, never on the
+                    // bar's, so this mount never runs that bridge; the same single-move
+                    // open is handed so the graph has one answer for it everywhere.
+                    openCampsiteFromCode = { role, id ->
+                        nav.navigate(Screen.CampsiteDetailsScreen(role, id)) {
+                            popUpTo(Screen.QrLinkRoute(id)) { inclusive = true }
+                        }
                     },
                     navToMyCampsites = {
                         nav.navigate(Screen.MyCampsites)

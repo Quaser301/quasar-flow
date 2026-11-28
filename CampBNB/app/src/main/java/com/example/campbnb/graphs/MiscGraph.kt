@@ -30,7 +30,12 @@ import com.example.campbnb.viewModels.OwnerSettingsController
 
 fun NavGraphBuilder.MiscGraph(
     onNavBack: () -> Unit,
-    navToCampsiteDetails: (role:UserRole, id: String) -> Unit,
+    navToCampsiteDetails: (role: UserRole, id: String) -> Unit,
+    // The campsite a code's link names, opened in the ONE navigation that also takes the
+    // code's own typed frame out of the stack: that frame carries the code's id, so it
+    // cannot be dropped the way the reservations bridge was, and a pop asked of a
+    // separate navigation is a move the following push may not keep.
+    openCampsiteFromCode: (role: UserRole, id: String) -> Unit,
     navToMyCampsites: () -> Unit,
     navToStart: () -> Unit,
 
@@ -161,10 +166,13 @@ fun NavGraphBuilder.MiscGraph(
     // pendingScreen, the same bridge a notification tap uses, and the sign-in ran
     // before this first render, so the user's data populates. A live code names
     // its campsite: this invisible typed frame opens the details page and pops
-    // itself out of the stack like the reservations bridge does, so the first
-    // back press goes to Home, not to this blank frame (a white screen). The role
-    // carried into the key is the signed-in user's own privileges, the same
-    // derivation the login flow uses.
+    // ITSELF out of the stack, in the one navigation that lands there — the pop
+    // and the push are a single move, not a pop asked of one navigation and a
+    // push asked of the next. Two calls back to back left the outcome to
+    // whichever one the navigation kept: the reported landing back at Home, and
+    // a frame left under the details page is a blank one the back button has to
+    // leave behind. The role carried into the key is the signed-in user's own
+    // privileges, the same derivation the login flow uses.
     composable<Screen.QrLinkRoute> { entry ->
         val campsiteID = entry.toRoute<Screen.QrLinkRoute>().campsiteID
         LaunchedEffect(campsiteID) {
@@ -175,8 +183,7 @@ fun NavGraphBuilder.MiscGraph(
                     Role.OWNER in privileges -> Role.OWNER
                     else -> Role.ENTRANT
                 }
-                onNavBack()
-                navToCampsiteDetails(toUserRole(role), campsiteID)
+                openCampsiteFromCode(toUserRole(role), campsiteID)
             }
         }
     }

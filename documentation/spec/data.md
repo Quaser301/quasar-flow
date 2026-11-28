@@ -59,6 +59,7 @@ Contracts:
 fun loadCampsitesByOwner(onSuccess: (List<Campsite>) -> Unit,
                          onFailure: (Exception) -> Unit,
                          ownerId: String)                       // NOT open; callbacks come FIRST
+open fun getAllCampsites(onSuccess: (List<Campsite>) -> Unit, onFailure: (Exception) -> Unit)
 fun save(lottery: Lottery, onSuccess: () -> Unit, onFailure: (Exception) -> Unit)  // NOT open
 open fun getAllLotteries(onSuccess: (List<Lottery>) -> Unit, onFailure: (Exception) -> Unit)
 open fun getEntries(lotteryId: String, onSuccess: (List<WaitingListEntry>) -> Unit, onFailure: (Exception) -> Unit)
@@ -72,6 +73,11 @@ open fun deleteLottery(lotteryId: String, onComplete: (Result<Exception?>) -> Un
 Contracts:
 - `loadCampsitesByOwner` filters by `Campsite.ownerId == ownerId`. Watch the parameter
   order: callbacks first, `ownerId` last — unlike every other query member here.
+- `getAllCampsites` runs the engine's `query()` with NO clause — the whole collection. A
+  listing that NAMES campsites cannot read only one owner's: a lottery covers the campsites
+  its invited owners own as well as the primary owner's, and the names it draws have to come
+  from the whole collection. The ids it wants were collected from a read elsewhere, so they
+  cannot be a clause here; the caller filters what this returns.
 - `save` assumes the lottery is already validated. Its `onSuccess` takes no value. A write
   failure with no exception payload reports `Exception("Unknown error")`.
 - `getEntries` filters by `WaitingListEntry.lotteryId == lotteryId`.

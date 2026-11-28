@@ -132,7 +132,7 @@ class NotificationRoutesTest {
     }
 
     @Test
-    fun screenFor_names_the_bridge_for_every_reservation_type() {
+    fun screenFor_names_the_reservations_view_for_every_reservation_type() {
         for (type in listOf(
             NotificationType.LOSE,
             NotificationType.OWNER_NOTICE,
@@ -140,7 +140,10 @@ class NotificationRoutesTest {
             NotificationType.CANCELLATION,
             NotificationType.REJECTION
         )) {
-            assertTrue(NotificationRoutes.screenFor(Notification(type = type)) is Screen.NotifReservations)
+            assertEquals(
+                Screen.Reservations,
+                NotificationRoutes.screenFor(Notification(type = type))
+            )
         }
     }
 

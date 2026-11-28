@@ -374,14 +374,21 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   untouched, id preserved); success → `You joined this lottery` + `onSuccess()`; failure →
   `Could not join the lottery: <msg>` + `onFailure(error)`.
 - `saveCampsitesEditedBy(editorId, lottery, selectedCampsiteIds, onSuccess, onFailure)`:
-  loads the editor's OWN campsites (read failure → `onFailure`); any selected id not owned
-  → `IllegalArgumentException("Only your own campsites can be added to a lottery")`;
-  the new list = the lottery's EXISTING campsites plus the selection, deduplicated — a
-  joining owner only ever ADDS (US 02.08.02): no campsite is taken out, and the primary
-  owner who created the lottery keeps full control of the list and of every parameter;
-  empty result → `IllegalArgumentException("A lottery must cover at least one campsite")`;
-  otherwise save `lottery.withCampsiteIds(that list)` (only the campsite field changes —
-  `models.md`).
+  loads the editor's OWN campsites (read failure → `onFailure`); any selected id that is
+  neither the editor's own nor already on the lottery →
+  `IllegalArgumentException("Only your own campsites can be chosen for a lottery")` — an
+  editor may ADD their own campsites and may KEEP one the lottery already covers, but
+  naming a campsite that is neither is adding someone else's, which is not the editor's to
+  do. What the editor may take OUT: their own campsites always, and for the lottery's
+  PRIMARY owner (`editorId == lottery.ownerId`) every campsite the lottery covers — the
+  primary owner owns the whole booking, so they may take an invited owner's campsite out
+  as well (US 02.08.02, and the invited owner's half of it is what the owners reported as
+  "I cannot remove my own campsite"). The new list = the lottery's campsites the editor has
+  NO say about, plus the selection, deduplicated — so an unchecked campsite of the editor's
+  own is taken out and every other owner's stays. Empty result →
+  `IllegalArgumentException("A lottery must cover at least one campsite")` (the primary
+  owner may remove any campsite as long as one remains); otherwise save
+  `lottery.withCampsiteIds(that list)` (only the campsite field changes — `models.md`).
 - `forceCloseLottery(lottery, nameOfCampsite: (String) -> String = { id -> id }, onDone: (Boolean) -> Unit = {})`:
   force-close and draw NOW (feature 1). Read the entrant list for the id (read failure →
   status message + `onDone(false)`, nothing drawn); the draw = up to `numberOfWinners` of
@@ -408,6 +415,16 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
 - `loadOwnerCampsites(ownerId, onResult: (List<Campsite>) -> Unit)` and
   `loadWaitlistEntries(lotteryId, onResult: (List<WaitingListEntry>) -> Unit)`: boundary
   helpers that SWALLOW read failures — a failure delivers the EMPTY list, not an error.
+- `loadCampsitesCoveredBy(ownerId, onResult: (List<Campsite>) -> Unit)`: the campsites the
+  lotteries that owner may actually SEE cover, however they are OWNED. A lottery names the
+  campsites its invited owners own as well as the primary owner's, so a listing that reads
+  only one owner's own has no name for the rest and draws the record's key — the UUIDs the
+  owners reported. The ids come from the same lotteries `loadOwnerLotteries` reads, filtered
+  the same way by `Lottery.visibleTo`, because the names a viewer may see are the names of
+  the lotteries that viewer may see; the campsites come from data.md's `getAllCampsites`
+  filtered to those ids (the collection is read whole and filtered here, the same shape
+  `loadOwnerLotteries` uses, since the ids were collected from a read rather than named by
+  the caller). A read that answers with nothing calls `onResult` with the EMPTY list.
 - The entrant's OWN side of a draw (main's US 02.08.02, what the bookings flow now hangs off):
   - `getLottery(lotteryId, onSuccess: (Lottery?), onFailure)` — the ONE record behind an id, or
     `null`; a plain `getById`, added so `ReservationController` can read a lottery's booking window

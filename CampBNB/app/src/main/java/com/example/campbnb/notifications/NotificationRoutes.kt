@@ -53,11 +53,17 @@ object NotificationRoutes {
         NotificationType.INVITE ->
             if (n.lotteryId.isNotBlank()) Screen.BookingEntry(n.lotteryId) else Screen.Notifications
 
+        // The reservations view is named directly: a bridge frame standing between the
+        // notice and the view it opens is a frame the back button has to leave behind,
+        // and a tap that costs more than one back press to undo is what the device
+        // reported. The bar's own navigation moves to that tab the same way it moves
+        // between any two tabs, so one back press returns the viewer to the tab they
+        // tapped from.
         NotificationType.LOSE,
         NotificationType.OWNER_NOTICE,
         NotificationType.CONFIRMATION,
         NotificationType.CANCELLATION,
-        NotificationType.REJECTION -> Screen.NotifReservations
+        NotificationType.REJECTION -> Screen.Reservations
 
         NotificationType.MESSAGE ->
             if (n.reservationId.isNotBlank()) Screen.ChatReservationEntry(n.reservationId) else
@@ -73,7 +79,7 @@ object NotificationRoutes {
      * @return The screen the text names, or null when it names none.
      */
     fun screenFromIntentText(intentRoute: String): Screen? = when {
-        intentRoute == RESERVATIONS -> Screen.NotifReservations
+        intentRoute == RESERVATIONS -> Screen.Reservations
         intentRoute == NOTIFICATIONS -> Screen.Notifications
         intentRoute == MESSAGES -> Screen.Messages
         intentRoute.startsWith("$BOOKING/") ->

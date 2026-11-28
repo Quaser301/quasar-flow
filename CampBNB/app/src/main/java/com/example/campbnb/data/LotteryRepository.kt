@@ -23,6 +23,19 @@ open class LotteryRepository {
             .execute(onSuccess, onFailure)
     }
 
+    /**
+     * Reads every campsite. A listing that names campsites cannot read only one owner's:
+     * a lottery covers the campsites its invited owners own as well as the primary
+     * owner's, so the names a listing draws have to come from the whole collection.
+     */
+    open fun getAllCampsites(
+        onSuccess: (List<Campsite>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        Database.Campsites.readEngine().query()
+            .execute(onSuccess, onFailure)
+    }
+
     /** Writes a created lottery to the database. */
     fun save(
         lottery: Lottery,

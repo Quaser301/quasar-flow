@@ -260,6 +260,39 @@ class LotteryController(
     }
 
     /**
+     * Reads the campsites the lotteries an owner sees actually cover, however they are
+     * owned. A lottery names the campsites its invited owners own as well as the primary
+     * owner's, and a listing that only reads one owner's own has no name for any of the
+     * others — it draws the record's key, which is what the owners saw as UUIDs. The
+     * ids come from the same lotteries [loadOwnerLotteries] reads, filtered the same
+     * way by visibility, because the names a viewer may see are the names of the
+     * lotteries that viewer may see.
+     *
+     * @param ownerId The owner whose lotteries view is asking for names.
+     * @param onResult Called with the campsites those lotteries cover; a read that
+     *     answers with nothing calls with nothing.
+     */
+    fun loadCampsitesCoveredBy(ownerId: String, onResult: (List<Campsite>) -> Unit) {
+        repo.getAllLotteries(
+            onSuccess = { all ->
+                val covered = all.filter { it.visibleTo(ownerId) }
+                    .flatMap { it.campsiteIds }.distinct()
+                if (covered.isEmpty()) {
+                    onResult(emptyList())
+                } else {
+                    repo.getAllCampsites(
+                        onSuccess = { campsites ->
+                            onResult(campsites.filter { it.id in covered })
+                        },
+                        onFailure = { onResult(emptyList()) }
+                    )
+                }
+            },
+            onFailure = { onResult(emptyList()) }
+        )
+    }
+
+    /**
      * Deletes a lottery that has finished (US 02.04.08): an owner's lotteries view
      * otherwise keeps collecting lotteries whose booking window has already passed, and
      * such a lottery can no longer be joined, edited or drawn, so it is only clutter.
@@ -365,17 +398,20 @@ class LotteryController(
     }
 
     /**
-     * Adds a joining owner's campsites to the lottery they were invited to (US 02.04.08,
-     * US 02.08.02): the lottery on file keeps EVERY campsite it already covers, its
-     * primary owner, and every parameter, and [selectedCampsiteIds] are added to it. A
-     * joining owner only ever adds — taking a campsite out or changing a parameter is the
-     * primary owner's control, and belongs to the owner's own edit path. A campsite the
-     * editor does not own is refused, and so is an edit that would leave the lottery with
-     * no campsite.
+     * Saves a joining owner's campsites to the lottery they were invited to (US 02.04.08,
+     * US 02.08.02): the lottery on file keeps every campsite it already covers that the
+     * editor has no say about, its primary owner, and every parameter, and the editor's
+     * checked campsites are set as the ones they own. An editor may take a campsite OUT
+     * as well as put one in — an invited owner only ever has a say about their own, while
+     * the primary owner owns the whole booking and may take any campsite out, an invited
+     * owner's included, as long as one remains. A campsite that is neither the editor's
+     * own nor already on the lottery is refused, since adding someone else's is not the
+     * editor's to do.
      *
-     * @param editorId The joining owner whose selection is saved.
+     * @param editorId The owner whose selection is saved.
      * @param lottery The lottery as it is now.
-     * @param selectedCampsiteIds The editor's own campsites to add to that lottery.
+     * @param selectedCampsiteIds The campsites the editor left checked: their own to
+     *     include, and a campsite already covered stays checked to keep it.
      * @param onSuccess Called once the edited lottery is stored.
      * @param onFailure Receives the store's error or a refusal.
      */
@@ -390,12 +426,22 @@ class LotteryController(
             ownerId = editorId,
             onSuccess = { ownedCampsites ->
                 val ownedIds = ownedCampsites.map { it.id }.toSet()
-                if (!selectedCampsiteIds.all { it in ownedIds }) {
+                // A selection may name the editor's own campsites and may keep one the
+                // lottery already covers; naming anything else would add a campsite the
+                // editor has no say about.
+                val selectable = ownedIds + lottery.campsiteIds
+                if (!selectedCampsiteIds.all { it in selectable }) {
                     onFailure(
-                        IllegalArgumentException("Only your own campsites can be added to a lottery")
+                        IllegalArgumentException("Only your own campsites can be chosen for a lottery")
                     )
                 } else {
-                    val editedCampsiteIds = (lottery.campsiteIds + selectedCampsiteIds).distinct()
+                    // What the editor may take out: their own campsites always, and for
+                    // the primary owner every campsite the lottery covers.
+                    val mayRemove =
+                        if (editorId == lottery.ownerId) lottery.campsiteIds.toSet()
+                        else ownedIds
+                    val kept = lottery.campsiteIds.filterNot { it in mayRemove }
+                    val editedCampsiteIds = (kept + selectedCampsiteIds).distinct()
                     if (editedCampsiteIds.isEmpty()) {
                         onFailure(
                             IllegalArgumentException("A lottery must cover at least one campsite")

@@ -39,23 +39,34 @@ import com.example.campbnb.models.qrTextOfFramePixels
  * per frame; the frame's first plane is copied into the flat grey buffer the reader takes,
  * honouring the plane's own row and pixel strides so a padded row does not skew the picture.
  * A frame that holds no readable code answers nothing, and a plane that cannot be read
- * answers nothing rather than ending the camera session.
+ * answers nothing rather than ending the camera session. The frame is always closed: the
+ * device recycles the frames it hands out, and one left open is a frame the pool never
+ * gives back.
  *
  * @param onText Called with the text of each code the frame holds.
  */
 class CameraFrameReader(private val onText: (String) -> Unit) : androidx.camera.core.ImageAnalysis.Analyzer {
     override fun analyze(image: androidx.camera.core.ImageProxy) {
-        val planes = image.imagePlanes
-        if (planes.isEmpty()) {
-            return
-        }
-        val framePixels = frameGreyPixelsOf(planes[0], image.width, image.height)
-        if (framePixels == null) {
-            return
-        }
-        val readText = qrTextOfFramePixels(framePixels, image.width, image.height)
-        if (readText != null) {
-            onText(readText)
+        try {
+            val planes = image.imagePlanes
+            if (planes.isEmpty()) {
+                return
+            }
+            val framePixels = frameGreyPixelsOf(planes[0], image.width, image.height)
+            if (framePixels == null) {
+                return
+            }
+            val readText = qrTextOfFramePixels(framePixels, image.width, image.height)
+            if (readText != null) {
+                onText(readText)
+            }
+        } finally {
+            // Asked for whatever the frame answered with, including nothing at all: the
+            // device hands out frames from a small pool and only a closed frame returns
+            // to it. A reader that never closes them exhausts the pool after a handful of
+            // frames and the camera stops delivering any more — the scanner that shows a
+            // live picture but reads no code.
+            image.close()
         }
     }
 }

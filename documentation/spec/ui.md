@@ -69,7 +69,11 @@ deleted once nothing read it — the file is the adapter alone):
   — the ADAPTER over the two interfaces: the device calls it once per frame with an
   `ImageProxy`, it copies that frame's first plane into a flat grey buffer and hands
   it to `qrTextOfFramePixels`; each code's text answers through `onText`. A frame
-  holding no readable code answers nothing.
+  holding no readable code answers nothing. The proxy is RELEASED once per frame —
+  `image.close()` in a `finally`, so the release runs even when reading throws: an
+  `ImageProxy` is an `AutoCloseable` borrowed off Camera X's own frame pool, and a
+  reader that never closes it exhausts that pool after a handful of frames, after
+  which the scanner stops answering at all.
 - `fun cameraFrameAnalysis(onText: (String) -> Unit): androidx.camera.core.ImageAnalysis`
   — the analysis node with that reader attached, built in one step so a screen only
   binds what it gets.
@@ -500,9 +504,20 @@ picker's UTC-midnight millis on an explicit UTC basis — a device-local formatt
 day before on both endpoints west of UTC (fix 13) — edit renders a creator-only
 "Force Close" control delegating to controller.md's `forceCloseLottery` (feature 1), and
 for a JOINING owner (the record's `ownerId` is not the viewer) the campsite picker starts
-EMPTY — they are adding, and the campsites they do not own are never offered — while the
-save hands controller.md's `saveCampsitesEditedBy` the lottery AS IT IS ON FILE, never the
-record this form rebuilt, so the primary owner and every parameter survive the add;
+at their OWN campsites the lottery already covers — an unchecked campsite of their own is
+one they take OUT, so a picker that started empty read as one that removed every campsite
+the lottery covers — and the campsites they do not own are never offered to them; the
+invitation picker is NOT drawn for them at all, since an owner who joined by invitation
+cannot invite anyone further; the save hands controller.md's `saveCampsitesEditedBy` the
+lottery AS IT IS ON FILE, never the record this form rebuilt, so the primary owner and
+every parameter survive the edit. For the PRIMARY owner's edit the picker ALSO shows the
+campsites that lottery covers which they do not own, already checked: the primary owner
+owns the whole booking, so an invited owner's campsite is theirs to take out, and leaving
+it unchecked is what does that. Either edit path loads the names through controller.md's
+`loadCampsitesCoveredBy`, not only the viewer's own, and the MONITOR's card for a lottery
+names EVERY campsite id that lottery covers the same way — a listing that only reads one
+owner's own has no name for the campsites the invited owners own and draws the record's
+key, which is what the owners saw as UUIDs;
 edit's invited-owner panel is a FIXED-VISIBLE-HEIGHT scrollable sheet, not a dropdown:
 six rows visible at 56.dp each (sheet height = `rowHeight × visibleRows`, and the
 multiplication is only ever Dp × Int), rows full-width at one row height with a checkbox
@@ -530,15 +545,18 @@ screen renders a status message.
 makes late-loaded profiles re-resolve profile references — bar senders and receiver lines
 alike; the default is a private model that is never
 notified), `rawIdsAllowed` (default true — a viewer who may NOT read a raw database key
-passes false and every bar ends where the notice opens; only the admin's own debug view
-leaves it true), `deleteNotice` (optional `(String, (removed: Boolean) -> Unit) -> Unit` —
+passes false; only the admin's own debug view leaves it true), `showOpens` (default true —
+where a notice opens is the debug view's to name: a viewer listing their OWN correspondence
+passes false and every bar ends at the notice's own time, since where a notice they sent
+opens on the other end is not something they have a use for; only the admin's own debug
+view leaves it true), `deleteNotice` (optional `(String, (removed: Boolean) -> Unit) -> Unit` —
 when the caller can remove one saved notice, it hands the action and each bar grows a
 `log_delete` control that passes that bar's entry id, resolved through the view model's
 `entryIdFor`, and a continuation for the caller to run once the store confirms the removal.
-A confirmed removal re-reads the log through the view model's `readLog()`, so the entry
-stops showing without the viewer tapping Refresh; the re-read happens ONLY in that
-continuation, because the store answers asynchronously and a re-read asked for beside the
-removal would race it and could still list the entry. With no action there is no control).
+A confirmed removal drops that entry from what is drawn through the view model's
+`dropEntry(logId)` — the lines are already in hand, so the entry stops showing WITHOUT the
+viewer tapping Refresh and without re-reading the store, which is what put the top of the
+list back on screen after every delete. With no action there is no control).
 Reads the log through the
 data.md `NotificationCommand.Read` contract and draws the group/line output per models.md's
 `notificationLogGroupsFor`/`notificationLogLinesFor`. Nothing testable beyond the lower
@@ -551,10 +569,16 @@ optional `deleteNotice`, now `(String, (removed: Boolean) -> Unit) -> Unit` (the
 rows pass the continuation as empty — that listing is followed live, so the store answering
 that a notice is gone needs nothing here): a row of one notice carries a
 `notification_delete` control. `SentNoticesTab` also takes `unresolvedProfileText: (String)
--> String` and passes it to the log as its `profileText`, so which of ui.components' two
-labels an unresolvable reference draws is the caller's decision, keyed on the live view
-(app.md). The sent tab still passes `rawIdsAllowed = false` — a person reading the notices
-they caused is not reading database keys.
+-> String`, `userController` and `savedUsers`, and passes the log a `profileText` that
+resolves a reference against the saved users — naming the profile when one is found —
+handing only a reference no saved profile answers for, to `unresolvedProfileText`, so
+which label an unresolvable reference draws stays the caller's decision, keyed on the live
+view (app.md). The tab loads the saved users through `userController` when it opens and
+hands the log `savedUsers` to watch, so a name shows even when the users arrive after the
+log read; a listing that never looked them up drew the fallback for every reference — the
+reported missing recipient names. The sent tab passes `rawIdsAllowed = false` and
+`showOpens = false` — a person reading the notices they caused is neither reading database
+keys nor asking where their own notice opens on the other end.
 
 ### ui.theme, ui.booking — no test surface
 

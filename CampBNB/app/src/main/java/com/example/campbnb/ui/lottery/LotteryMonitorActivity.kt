@@ -106,7 +106,7 @@ class LotteryMonitorActivity(
         LaunchedEffect(resolvedOwnerId) {
             if (resolvedOwnerId.isNotBlank()) {
                 controller.loadOwnerLotteries(resolvedOwnerId)
-                controller.loadOwnerCampsites(resolvedOwnerId) { fetchedCampsites ->
+                controller.loadCampsitesCoveredBy(resolvedOwnerId) { fetchedCampsites ->
                     campsitesMap = fetchedCampsites.associateBy { it.id }
                 }
             }

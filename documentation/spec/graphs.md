@@ -60,7 +60,7 @@ admin's views map to themselves — a dropped upstream mapping line would not co
 | `ExploreGraph.kt` | `exploreGraph` (lower-case) | `NavGraphNodes.ExploreGraph` | `Screen.Explore` | `Explore`, `Search`, `QrScanner` |
 | `CampsiteGraph.kt` | `campsiteGraph` (lower-case) | `NavGraphNodes.CampsiteGraph` | `Screen.MyCampsites` | `MyCampsites`, `CampsiteRegistration`, `EditCampsite`, `CampsiteDetailsScreen`, `CampsiteMonitor` |
 | `LotteryGraph.kt` | `LotteryGraph` (capital) | `NavGraphNodes.LotteryGraph` | `Screen.LotteryMonitor` | `LotteryMonitor`, `LotteryEdit`, `LotteryDetails`, `LotteryWaitlist` |
-| `NotificationGraph.kt` | `CorrespondenceGraph` (capital) | `NavGraphNodes.CorrespondenceGraph` | `Screen.Notifications` | `Notifications`, `Bookings`, `Messages`, `Inbox`, `NotifReservations`, `BookingEntry`, `ChatReservationEntry` |
+| `NotificationGraph.kt` | `CorrespondenceGraph` (capital) | `NavGraphNodes.CorrespondenceGraph` | `Screen.Notifications` | `Notifications`, `Bookings`, `Messages`, `Inbox`, `BookingEntry`, `ChatReservationEntry` |
 | `ReservationGraph.kt` | `ReservationGraph` (capital) | `NavGraphNodes.ReservationGraph` | `Screen.Reservations` | `Reservations` |
 | `MiscGraph.kt` | `MiscGraph` (capital) | NONE — no `navigation<…>` wrapper | n/a | bare `Profile`, `Reports`, `QrLinkRoute` at the mount site (`Screen.Flagged` is declared but registered by NO graph; the old-code notice was deleted with the timeout) |
 | `DebuggingGraph.kt` | `DebugGraph` (capital) | `NavGraphNodes.DebugGraph` | `Screen.AdminProfileView` | `AdminProfileView`, `AdminNotificationView`, `AdminImages` |
