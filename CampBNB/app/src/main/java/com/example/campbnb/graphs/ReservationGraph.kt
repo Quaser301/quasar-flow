@@ -8,8 +8,10 @@ import com.example.campbnb.data.CampsiteRepository
 import com.example.campbnb.data.FileDownloadWriter
 import com.example.campbnb.data.NotificationPreferencesService
 import com.example.campbnb.data.ReservationRepository
+import com.example.campbnb.models.UserModel
 import com.example.campbnb.panels.ReservationsPanel
 import com.example.campbnb.controller.ReservationController
+import com.example.campbnb.controller.UserController
 import kotlinx.serialization.Serializable
 
 
@@ -26,6 +28,11 @@ fun NavGraphBuilder.ReservationGraph(
     reservationController: ReservationController,
     notificationPreferences: NotificationPreferencesService,
     fileDownloadWriter: FileDownloadWriter,
+
+    // The cards name the people who booked, so the saved users and the way they are
+    // loaded are handed through to the panel that opens the view.
+    userController: UserController,
+    userModel: UserModel,
 
     onNavBack: () -> Unit,
 ) {
@@ -47,7 +54,9 @@ fun NavGraphBuilder.ReservationGraph(
                 notificationPreferences,
                 currentUserId,
                 fileDownloadWriter,
-                onNavBack
+                userController = userController,
+                savedUsers = userModel,
+                goBack = onNavBack
             )
         }
 

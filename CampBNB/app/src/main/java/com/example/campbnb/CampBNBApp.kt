@@ -334,6 +334,10 @@ fun CampBnbApp(
         notificationPreferences = deps.notificationPreferencesService,
         fileDownloadWriter = deps.fileDownloadWriter,
 
+        // The cards name the people who booked, so the saved users come along.
+        userController = deps.userController,
+        userModel = deps.userModel,
+
         onNavBack = {
             bar.navigateUp()
         },

@@ -48,7 +48,8 @@ also holds the shared widgets (`GradientButton`, `BackArrow`, `TextField`…, dr
   unresolvable profile reference takes for a reader who may NOT read the raw database key
   it stands for: the bare word, with no key they could not look up. Which of the two a
   listing draws is the caller's decision, keyed on the live `AppView` setting (app.md):
-  only a viewer whose view is the admin's gets the key.
+  only a viewer whose view is the admin's gets the key. A listing that is never the admin's
+  (the reservation cards) always takes the anonymous one.
 Both PURE, directly unit-reachable (build `User`s per models.md).
 
 `ui.components/CampsiteLabel.kt`:
@@ -257,15 +258,20 @@ unasserted (not read off source here). `ui.screens/ReservationScreen.kt` is the 
 rendering back into a screen and left `panels/ReservationPanel.kt` as its loader, so its contract is
 that mount in app.md): it takes `campsites: List<Campsite>`, `selectedCampsiteId: String?`,
 `selectedFilter: ReservationFilter` (controller.md's vocabulary), `reservations: List<ReservationModel>`,
-`viewerIsOwner: Boolean = false`, defaulted `onRejectReservation: (ReservationModel) -> Unit = {}`,
+`viewerIsOwner: Boolean = false`, defaulted `entrantNameOf: (String) -> String = anonymousProfileLabel`
+(the name channel: the loader resolves an entrant reference against the saved users, and a screen
+with no loader behind it keeps the bare word), defaulted `onRejectReservation: (ReservationModel) -> Unit = {}`,
 `onCampsiteSelected: (String) -> Unit`, `onFilterSelected: (ReservationFilter) -> Unit`, `onBack: () -> Unit`,
 and defaulted `csvPreferences`/`currentUserId`/`fileDownloadWriter` (which default to the no-service
 stand-ins). Its private parts are `CampsiteSelector`, `ReservationFilterTabs`, `ReservationTab`,
 `ReservationList`, `ReservationCard`; the reject affordance is drawn only when
 `viewerIsOwner AND selectedFilter == ReservationFilter.PENDING` — an owner may reject a stay whose
-dates have not started, and nothing else. The card draws NO opaque key: no entrant key and
-no lottery-entry key are shown (neither named anyone as drawn — naming the entrant to an
-owner would need a name channel and is PARKED, see the record), its status is drawn
+dates have not started, and nothing else. The card names the person who booked — a `Booked by <name>`
+row under the campsite name, drawn only when the card's entrant is NOT the reader (the reader's own
+stays are not named: they already know who booked them) — through `entrantNameOf`, so an owner reading
+a pending stay knows whose stay it is. NO opaque key is drawn anywhere on the card: the entrant's
+database key and the lottery-entry key are never shown, and an entrant reference no saved profile
+answers for draws the bare word, never the key. Its status is drawn
 through `describeReservationStatus`, and the stored booking timestamp is drawn as a date
 through the screen's own `describeBookingDate` (a `SimpleDateFormat` over the epoch millis,
 device-local — a booking is a wall-clock event, unlike the picker boundaries above which are
@@ -649,7 +655,7 @@ profile renders through `ui/screens/ProfileScreen.kt` and the admin's screens ar
 ## Standing ui up in tests
 
 - Unit-test the PURE members ONLY: role maps (both spellings), `profileLabelOf`/
-  `unresolvableProfileLabel`, `tabsFor`, `groupLabel`, `settingsGroupsFor`, `profileRowsFor`
+  `unresolvableProfileLabel`/`anonymousProfileLabel`, `tabsFor`, `groupLabel`, `settingsGroupsFor`, `profileRowsFor`
   + `profileRowText`, `starsFor`, `ratingSummary`, `lotteryStatusText`, `lotteryButtonText`,
   `fromPickerMillis`, `toCardData`/`toCardList`/`toDetails`, and the two ViewModel state
   machines (`NotificationViewModel` here, its pattern documented in viewModels.md + controller.md).

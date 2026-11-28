@@ -41,6 +41,7 @@ import com.example.campbnb.data.NotificationPreferencesService
 import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.NotificationSettings
 import com.example.campbnb.models.ReservationModel
+import com.example.campbnb.ui.components.anonymousProfileLabel
 import com.example.campbnb.ui.components.describeReservationStatus
 import com.example.campbnb.models.reservationCsvBytesOf
 import com.example.campbnb.models.reservationCsvFileName
@@ -65,6 +66,10 @@ fun ReservationScreen(
     selectedFilter: ReservationFilter,
     reservations: List<ReservationModel>,
     viewerIsOwner: Boolean = false,
+    // How an entrant reference a card carries is drawn as a person. The loader looks
+    // references up against the saved users; a reader who may not read a raw key keeps
+    // the bare word, which is what this default gives a screen with no loader behind it.
+    entrantNameOf: (String) -> String = anonymousProfileLabel,
     onRejectReservation: (ReservationModel) -> Unit = {},
     onCampsiteSelected: (String) -> Unit,
     onFilterSelected: (ReservationFilter) -> Unit,
@@ -129,6 +134,7 @@ fun ReservationScreen(
             reservations = reservations,
             filter = selectedFilter,
             viewerIsOwner = viewerIsOwner,
+            entrantNameOf = entrantNameOf,
             onRejectReservation = onRejectReservation,
             campsitesById = campsites.groupBy { campsite -> campsite.id },
             csvPreferences = csvPreferences,
@@ -297,6 +303,7 @@ private fun ReservationList(
     reservations: List<ReservationModel>,
     filter: ReservationFilter,
     viewerIsOwner: Boolean = false,
+    entrantNameOf: (String) -> String = anonymousProfileLabel,
     onRejectReservation: (ReservationModel) -> Unit = {},
     campsitesById: Map<String, List<Campsite>> = emptyMap(),
     csvPreferences: NotificationPreferencesService = NoNotificationPreferencesService(),
@@ -370,7 +377,9 @@ private fun ReservationList(
                 csvAllowed = csvAllowed,
                 fileDownloadWriter = fileDownloadWriter,
                 showRejectButton = viewerIsOwner && filter == ReservationFilter.PENDING,
-                onRejectReservation = onRejectReservation
+                onRejectReservation = onRejectReservation,
+                entrantNameOf = entrantNameOf,
+                currentUserId = currentUserId
             )
         }
     }
@@ -388,6 +397,8 @@ private fun ReservationCard(
     fileDownloadWriter: FileDownloadWriter = NoFileDownloadWriter(),
     showRejectButton: Boolean = false,
     onRejectReservation: (ReservationModel) -> Unit = {},
+    entrantNameOf: (String) -> String = anonymousProfileLabel,
+    currentUserId: String = "",
 ) {
     val context = LocalContext.current
     var showRejectConfirmation by remember(reservation.lotteryEntryId) {
@@ -410,6 +421,17 @@ private fun ReservationCard(
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
+
+            // The card names WHO booked the stay, so an owner reading a pending
+            // reservation knows whose stay it is. The reader's own stays are not
+            // named: they already know who booked them.
+            if (reservation.entrantId != currentUserId) {
+                Text(
+                    text = "Booked by ${entrantNameOf(reservation.entrantId)}",
+                    fontSize = 11.sp,
+                    color = Color.DarkGray
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

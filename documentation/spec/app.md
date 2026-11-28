@@ -464,6 +464,7 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   - RESERVATIONS→`ReservationGraph`'s start node hosts the view itself:
     `ReservationsPanel(userID = deps.deviceID, campsiteRepo, reservationRepo,
     reservationController, notificationPreferences, currentUserId, fileDownloadWriter,
+    userController = deps.userController, savedUsers = deps.userModel,
     goBack = onNavBack)` —
     pressing the tab lands in the view itself, no second button asking again; the panel's
     back is that mount's `onNavBack` = `homeNav.navigateUp()` (pops the tab's own frame;
@@ -611,7 +612,7 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   by the My Campsites tab's link, and by the camper's tab) hosts the `ReservationsPanel`
   (panels/) DIRECTLY: `ReservationsPanel(userId = deps.deviceID, campsiteRepo, reservationRepo,
   reservationController = deps.reservationController, notificationPreferencesService = deps.notificationPreferencesService, currentUserID = deps.currentUserId,
-  fileDownloadWriter, goBack = onNavBack)`. A user OWNING ANY of the sites (decided
+  fileDownloadWriter, userController = deps.userController, savedUsers = deps.userModel, goBack = onNavBack)`. A user OWNING ANY of the sites (decided
   by the loaded sites: `allCampsites.any { it.ownerId == userId }`, NOT the owner-role
   flag — a plain owner whose profile lacks the flag still auto-populates their sites in the
   top screen, which the role-flag gate had regressed) browses THEIR OWN sites
@@ -625,8 +626,14 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   while the viewer is an owner AND the PENDING filter is selected (the screen's own rule, ui.md), and
   it calls `reservationController.rejectReservation(reservationId = reservation.lotteryEntryId,
   requesterId = currentUserID, …)` — the id a reservation is keyed by IS its lottery-entry id. Toasts `"Could not load your reservations: …"` / `"Could not load campsites: …"` /
-  `"Could not load reservations: …"`. Hands `ReservationScreen(... viewerIsOwner = that same
-  owner decision, csvPreferences = notificationPreferencesService,
+  `"Could not load reservations: …"`. The cards name the people who booked, so the panel
+  loads the saved users when the view opens (`userController.loadAllUsers()`, the same read
+  the owner's sent listing makes) and hands `entrantNameOf = { reference -> profileLabelOf(reference,
+  savedUsers.allUsers) }` for a reference a saved profile answers for and ui.md's
+  `anonymousProfileLabel` for one it does not — an owner reading a pending stay is not the
+  admin's debug view, so the key behind an unresolved reference is never drawn. Hands
+  `ReservationScreen(... viewerIsOwner = that same
+  owner decision, entrantNameOf = that resolver, csvPreferences = notificationPreferencesService,
   currentUserId = currentUserID, fileDownloadWriter …)` (CSV download ↔ controller.md's `generateReceiptCsv`).
 - NO `Settings` node: the member, the mount and the `SettingsScreen` composable were all
   removed once every setting was readable from the Profile view below (the owner asked for the
@@ -856,12 +863,13 @@ destination owns where back and outward jumps go. Signatures (as declared):
   chat-tab content (wiring above).
 - `panels/ReservationPanel.kt` — `ReservationsPanel(userId, campsiteRepo, reservationRepo,
   reservationController, notificationPreferencesService, currentUserID, fileDownloadWriter,
-  goBack)`: the reservations view. Since main's US 02.08.02 this panel is a LOADER, not a renderer:
+  userController, savedUsers, goBack)`: the reservations view. Since main's US 02.08.02 this panel is a LOADER, not a renderer:
   it keeps the remembered `campsites`/`reservations`/`selectedCampsiteId`/`selectedFilter` state and
-  the `reservationRefreshKey`, loads an owner's list through the repository query matching the
+  the `reservationRefreshKey`, loads the saved users once the view opens (`userController.loadAllUsers()`),
+  loads an owner's list through the repository query matching the
   filter (`reservationRepo.getPending/getActive/getPast/getCancelled(campsiteId, …)`) and an
-  entrant's through `reservationRepo.getForEntrant`, then hands all of it to
-  `ui.screens/ReservationScreen.kt` — the screen still owns layout, campsite selection, the filter
+  entrant's through `reservationRepo.getForEntrant`, then hands all of it — plus the entrant-name
+  resolver above — to `ui.screens/ReservationScreen.kt`, which still owns layout, campsite selection, the filter
   tabs, the cards, the CSV export and the back button. The panel supplies `viewerIsOwner` and wires
   `onRejectReservation` to `reservationController.rejectReservation(reservationId = reservation.lotteryEntryId,
   requesterId = currentUserID, …)`, whose success Toasts `"Reservation rejected successfully."` and bumps
