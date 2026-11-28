@@ -6,10 +6,8 @@ import com.example.campbnb.models.Availability
 import com.example.campbnb.models.ReservationModel
 import com.example.campbnb.models.NotificationIntent
 import com.example.campbnb.models.ReservationStatus
-import java.text.SimpleDateFormat
+import com.example.campbnb.models.DateUtils
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import java.util.TimeZone
 
 /**
@@ -38,21 +36,10 @@ class ReservationController(
     private val policiesConfirmed = mutableSetOf<String>()
 
     /**
-     * Parses and formats reservation dates consistently using UTC.
+     * Converts an ISO date into the first millisecond of that UTC day, through the one
+     * date library's UTC basis.
      */
-    private fun dateFormatter() =
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-            isLenient = false
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-
-    /**
-     * Converts an ISO date into the first millisecond of that UTC day.
-     */
-    private fun dateStartMillis(date: String): Long {
-        return dateFormatter().parse(date)?.time
-            ?: throw IllegalArgumentException("Invalid date: $date")
-    }
+    private fun dateStartMillis(date: String): Long = DateUtils.utcDayStartMillis(date)
 
     /**
      * Checks whether a selected date falls inside the lottery booking window.
@@ -75,7 +62,7 @@ class ReservationController(
     private fun areConsecutive(dates: List<String>): Boolean {
         if (dates.isEmpty()) return false
 
-        val formatter = dateFormatter()
+        val formatter = DateUtils.utcDateFormatter()
 
         return try {
             for (index in 1 until dates.size) {
@@ -513,7 +500,7 @@ class ReservationController(
             reservation.dates.size.toString(),
             reservation.status.name,
             reservation.refundRecorded.toString(),
-            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            DateUtils.today()
         ).joinToString(",") { esc(it) }
 
         return "$header\n$row"

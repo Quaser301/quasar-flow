@@ -152,11 +152,19 @@ class BookedDate(campsiteId, reservationId: String = "") : Identifiable()
 ```kotlin
 object DateUtils {
     fun today(): String                                      // device timezone, "yyyy-MM-dd"
+    fun isoTextUtc(epochMillis: Long): String                // "yyyy-MM-dd" on the UTC basis
+    fun utcDateFormatter(): java.text.SimpleDateFormat       // fresh UTC-basis formatter, NOT lenient
+    fun utcDayStartMillis(isoDate: String): Long             // first millis of that UTC day
     fun datesBetween(start: String, end: String): List<String>  // INCLUSIVE both ends, in order
 }
 ```
 - `end` before `start` → empty list. A malformed date string throws
   `java.text.ParseException` (callers decide — `Availability` routes it to its failure).
+- `utcDayStartMillis` throws `IllegalArgumentException("Invalid date: $isoDate")` when the
+  string will not parse — the word the reservation rules ask their callers with.
+- Two bases, deliberately apart: `today()` and `datesBetween` work in the DEVICE timezone;
+  the `utc*` members are pinned to UTC — the basis the date pickers keep their boundaries
+  on and the reservation rules parse stored dates against.
 - Every date the app stores/compares is an ISO `yyyy-MM-dd` string; string comparison is
   the intended order relation everywhere.
 

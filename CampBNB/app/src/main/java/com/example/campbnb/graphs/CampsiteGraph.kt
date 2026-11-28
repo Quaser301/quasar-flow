@@ -97,6 +97,7 @@ fun NavGraphBuilder.campsiteGraph(
     onCampsiteDetailsClicked: (role: UserRole, tab: Screen) -> Unit,
 
     campsiteRepo: CampsiteRepository,
+    lotteryRepository: LotteryRepository,
     campsiteModel: CampsiteModel,
 
     toastGenerator: (String, Int) -> Unit,
@@ -192,7 +193,7 @@ fun NavGraphBuilder.campsiteGraph(
             val detailsLotteryController = remember {
                 LotteryController(
                     detailsLotteryModel,
-                    LotteryRepository(),
+                    lotteryRepository,
                     Database.Lotteries.readEngine(),
                     notification
                 ) { System.currentTimeMillis() }
@@ -486,7 +487,8 @@ fun NavGraphBuilder.campsiteGraph(
                     // the screen offers no download at all (the reported regression).
                     fileDownloadWriter = fileDownloadWriter,
                     appViewSettings = appViewSettings,
-                    deviceID = deviceID
+                    deviceID = deviceID,
+                    campsiteRepository = campsiteRepo
                 )
             }
             val model = remember { CampsiteModel() }

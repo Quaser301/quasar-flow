@@ -29,14 +29,18 @@ Written against branch `wyatt-us-01.05.02` (tip `03519ac` plus working tree), 20
 waiting), `onPendingRouteHandled: () -> Unit` (clears the pending screen once the graph
 opens it), `var currentUserId: String`, `currentUserIsOwner: Boolean`,
 `notificationRepository`, `userRepository`, `reservationRepository`, `messageRepository`,
-`campsiteRepository`, `notificationController`, `adminController`, `messageController`,
+`campsiteRepository`, `lotteryRepository`, `notificationController`, `adminController`, `messageController`,
 `userController`, `messageNotificationAdapter`, `appViewSettings: AppViewSettingController`,
 `entrantSettings: EntrantSettingsController`, `ownerSettings: OwnerSettingsController`,
 `notificationPreferencesService`, `appSettingsService`, `fileDownloadWriter: FileDownloadWriter`.
 Main's US 02.08.02 added three more to this seam — `availability: Availability`,
 `lotteryController: LotteryController`, `reservationController: ReservationController` — because
 the bookings and reservations views now read bookings through the controllers rather than
-reaching the repositories themselves (see the BOOKINGS and RESERVATIONS mounts below). The
+reaching the repositories themselves (see the BOOKINGS and RESERVATIONS mounts below). This
+branch added one more to the same seam — `lotteryRepository: LotteryRepository` — because the
+lottery graphs and the invitation panel were each building their own copy of that boundary;
+the seam's own contract ("receive or read the supplied value instead of creating their own
+copy") is what they now follow. The
 session values the app itself owns (`cameraRefused`, `homeTab`, `openChatReservationId`,
 `openChatHere`) are specified in the passages that use them, not here.
 
@@ -65,7 +69,10 @@ file's ctor exactly — these calls are the authoritative seam record):
 - `availability = Availability(Database.Campsites.readEngine())` — main's US 02.08.02 made the
   open-date half a shared service rather than something a screen builds, because the booking flow
   needs it alongside the lottery.
-- `lotteryController = LotteryController(LotteryModel(), LotteryRepository(),
+- `lotteryRepository = LotteryRepository()` — the boundary ONCE here; the lottery controller,
+  the admin controller, the lottery graphs and the invitation panel all receive it through
+  `Dependencies` (the seam's contract; the copies the graphs used to build are gone).
+- `lotteryController = LotteryController(LotteryModel(), lotteryRepository,
   Database.Lotteries.readEngine(), notificationController) { System.currentTimeMillis() }` —
   the trailing `{ … }` is the injected `clock` seam (models.md/controller.md), so a test can pin
   time while the app reads the wall clock.
@@ -76,7 +83,10 @@ file's ctor exactly — these calls are the authoritative seam record):
 - `notificationController = NotificationController(notificationRepository, userController)` —
   the UserController IS the opt-out check (US 01.10.01: users who turned notifications
   off still get the in-app record but no banner).
-- `adminController = AdminController(campsiteRepository, notificationController)`.
+- `adminController = AdminController(userController, userRepository, campsiteRepository,
+  lotteryRepository, notificationController)` — the removal boundary keeps its own default
+  (`CampsiteRemovalRepository()`), the one repository this seam does NOT carry; nothing else
+  builds one.
 - `messageController = MessageController(repo = messageRepository, reservationRepository =
   reservationRepository, notifier = messageNotificationAdapter, campsiteNameLookup = …)` —
   the lookup lambda: blank campsite id → `onName("")`; else
@@ -315,7 +325,12 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   `MiscGraph`, `DebugGraph` (not `startupGraph`/`LotteryGraph`: no bottom-bar tab names
   sign-in or lottery screens) — with the same parameters the app mount above passes (the
   root's `toast`, repos, controllers, models), so every tab's content is the same graph
-  the app mount registers and the same shared components behind it. Only callback OWNERSHIP
+  the app mount registers and the same shared components behind it. The wiring is spelled
+  ONCE per graph in a local `NavGraphBuilder` mount helper at the app root (`mountExploreOn`,
+  `mountCampsiteOn`, `mountCorrespondenceOn`, `mountReservationOn`, `mountMiscOn`,
+  `mountDebugViews`) and asked for the stack its back controls move on — the app `nav` at
+  the app host, `homeNav` at the bar; `mountCorrespondenceOn` additionally takes the chat
+  pair, which only the bar host passes. Only callback OWNERSHIP
   differs between the two mounts: in this HOME mount the graphs' back controls run on
   `homeNav` (a tab's Back pops the tab's own frame on the bar's graph and lands the bar
   where it was — Explore stays under every other tab), while outward jumps — details

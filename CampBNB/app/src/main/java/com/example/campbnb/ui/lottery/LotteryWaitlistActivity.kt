@@ -44,9 +44,7 @@ import com.example.campbnb.ui.shared.AppViewModificationIsValidForCurrentWindowC
 import com.example.campbnb.ui.theme.ScreenGradient
 import com.example.campbnb.viewModels.AppView
 import com.example.campbnb.viewModels.AppViewSetting
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.example.campbnb.ui.components.dateAndTimeWordsOf
 
 /**
  * Copied template from LotteryDetailsActivity.kt.
@@ -82,7 +80,7 @@ class LotteryWaitlistActivity(
         model: LotteryModel,
         controller: LotteryController,
         selectedLottery: Lottery? = null,
-        userRepository: UserRepository = UserRepository()
+        userRepository: UserRepository
     ) {
         AppViewModificationIsValidForCurrentWindowChecker(
             returnHome,
@@ -112,8 +110,7 @@ class LotteryWaitlistActivity(
 
         fun formatDate(timestamp: Long): String {
             if (timestamp == 0L) return "N/A"
-            val formatter = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault())
-            return formatter.format(Date(timestamp))
+            return dateAndTimeWordsOf(timestamp)
         }
 
         Box(

@@ -73,6 +73,20 @@ Both PURE, directly unit-reachable (build `User`s per models.md).
 The enum spellings are the database's vocabulary and are never drawn for a person reading
 their own lottery, reservation or booking. PURE, directly unit-reachable.
 
+`ui.components/DateWords.kt` — the words a date is drawn with, spelled ONCE here; the
+stored form stays the ISO text of models.DateUtils, these are display only. Month names
+are the VIEWER's locale (`Locale.getDefault()`), so the words read naturally wherever the
+app runs. PURE, directly unit-reachable (pass epoch millis):
+- `fun dateWordsOf(epochMillis: Long): String` — `MMM dd, yyyy` in the DEVICE timezone: a
+  wall-clock date a person was booked on.
+- `fun dateAndTimeWordsOf(epochMillis: Long): String` — `MMM dd, yyyy HH:mm` device
+  timezone, for the rows that name a moment rather than a day.
+- `fun utcDateWordsOf(epochMillis: Long): String` — `MMM dd, yyyy` on the UTC basis: the
+  calendar days the date pickers keep as UTC-midnight millis (formatting those in the
+  device timezone would show the day before on devices west of UTC).
+Which empty state a row draws for an unset date (`"Not set"`, `""`, `"N/A"`) stays the
+screen's decision; only the format is shared.
+
 ### ui.shared — role maps (second spelling) and small providers
 
 `ui.shared/RoleMapping.kt` carries the SAME pairs in standalone-function style, and these
@@ -512,10 +526,10 @@ are 3-line placeholder classes.
 
 `ui.lottery/DatePickers.kt`:
 - `fun fromPickerMillis(utcMillis: Long): String` — `yyyy-MM-dd` formatted in EXPLICIT UTC
-  (`Locale.US`, `TimeZone.getTimeZone("UTC")`). PURE — assert on fixed longs (e.g. a known
+  (models.md's `DateUtils.isoTextUtc` — the one library's UTC basis). PURE — assert on fixed longs (e.g. a known
   UTC-midnight value maps to its date; DST/timezone of the device must NOT leak in).
 - `fun todayAsPickerMillis(): Long` — `models.DateUtils.today()` (models.md: today's `yyyy-MM-dd`)
-  PARSED back as UTC-midnight millis. Reachable; pair it with `fromPickerMillis` only
+  PARSED back as UTC-midnight millis (models.md's `DateUtils.utcDayStartMillis`). Reachable; pair it with `fromPickerMillis` only
   inside one calendar day (`fromPickerMillis(todayAsPickerMillis())` equals models.md's
   `today()` — but a test straddling midnight may see the next day; prefer the direct
   fixed-long assertions).

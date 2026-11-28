@@ -93,10 +93,17 @@ object AppContainer: Dependencies {
         Availability(Database.Campsites.readEngine())
     }
 
+    /**
+     * Creates the lottery repository once, when first needed.
+     */
+    override val lotteryRepository: LotteryRepository by lazy {
+        LotteryRepository()
+    }
+
     override val lotteryController: LotteryController by lazy {
         LotteryController(
             LotteryModel(),
-            LotteryRepository(),
+            lotteryRepository,
             Database.Lotteries.readEngine(),
             notificationController
         ) { System.currentTimeMillis() }
@@ -146,7 +153,7 @@ object AppContainer: Dependencies {
             userController,
             userRepository,
             campsiteRepository,
-            LotteryRepository(),
+            lotteryRepository,
             notificationController
         )
     }

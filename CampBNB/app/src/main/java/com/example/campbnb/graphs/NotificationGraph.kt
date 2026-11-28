@@ -79,6 +79,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
     notifRepo: NotificationRepository,
     reservationRepo: ReservationRepository,
     campsiteRepo: CampsiteRepository,
+    lotteryRepo: LotteryRepository,
 
     userControl: UserController,
     notifControl: NotificationController,
@@ -154,8 +155,6 @@ fun NavGraphBuilder.CorrespondenceGraph(
         }
 
         composable<Screen.Bookings> {
-            val lotteryRepo = remember { LotteryRepository() }
-
             val lotteryModel = remember { LotteryModel() }
 
             val lotteryController = remember {
@@ -891,6 +890,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
             InvitationDestination(
                 viewerId = userId,
                 notificationController = notifControl,
+                lotteryRepository = lotteryRepo,
                 navToLotteryMon = navToLotteryMon,
                 navToReservations = navToReservations,
                 goToReservations = goToReservations,

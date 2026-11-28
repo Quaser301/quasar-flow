@@ -9,6 +9,7 @@ import com.example.campbnb.Screen
 import com.example.campbnb.controller.LotteryController
 import com.example.campbnb.controller.NotificationController
 import com.example.campbnb.data.LotteryRepository
+import com.example.campbnb.data.CampsiteRepository
 import com.example.campbnb.data.UserRepository
 import com.example.campbnb.database.Database
 import com.example.campbnb.models.Lottery
@@ -30,6 +31,8 @@ fun NavGraphBuilder.LotteryGraph(
 
     notification: NotificationController,
     userRepository: UserRepository,
+    lotteryRepository: LotteryRepository,
+    campsiteRepository: CampsiteRepository,
 
     onNavBack: () -> Unit,
     onNavToEditLottery: () -> Unit,
@@ -50,7 +53,7 @@ fun NavGraphBuilder.LotteryGraph(
                 )
             }
             val model = remember { LotteryModel() }
-            val repo = remember { LotteryRepository() }
+            val repo = lotteryRepository
             // The user repository gives the edit screen the owner candidates that
             // invitations may be checked for (US 02.04.08).
             val userRepo = userRepository
@@ -88,7 +91,7 @@ fun NavGraphBuilder.LotteryGraph(
                 )
             }
             val model = remember { LotteryModel() }
-            val repo = remember { LotteryRepository() }
+            val repo = lotteryRepository
             val controller = remember {
                 LotteryController(
                     model,
@@ -114,7 +117,8 @@ fun NavGraphBuilder.LotteryGraph(
                     navigateBackwards = onNavBack,
                     onEditLottery = { _ -> onNavToEditLottery() },
                     onViewWaitlist = { _ -> onNavToWaitlist() },
-                    appViewSettings = appViewSettings
+                    appViewSettings = appViewSettings,
+                    campsiteRepository = campsiteRepository
                 )
             }
             val model = remember { LotteryModel() }
@@ -134,7 +138,7 @@ fun NavGraphBuilder.LotteryGraph(
                 )
             }
             val model = remember { LotteryModel() }
-            val repo = remember { LotteryRepository() }
+            val repo = lotteryRepository
             val controller = remember {
                 LotteryController(
                     model,

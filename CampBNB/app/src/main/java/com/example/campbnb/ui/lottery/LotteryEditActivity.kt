@@ -54,10 +54,7 @@ import com.example.campbnb.ui.shared.AppViewModificationIsValidForCurrentWindowC
 import com.example.campbnb.viewModels.AppView
 import com.example.campbnb.viewModels.AppViewSetting
 import com.google.firebase.auth.FirebaseAuth
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
+import com.example.campbnb.ui.components.utcDateWordsOf
 
 /**
  * Activity for editing/adding a lottery.
@@ -270,12 +267,10 @@ class LotteryEditActivity(
 
         fun formatDateRange(start: Long?, end: Long?): String {
             if (start == null || end == null) return ""
-            val formatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
             // The picker's boundaries are UTC-midnight millis (DateRangePickerModal);
             // formatting them in the device timezone would show the day before on
             // devices west of UTC, so the calendar day is kept on the UTC basis.
-            formatter.timeZone = TimeZone.getTimeZone("UTC")
-            return "${formatter.format(Date(start))} - ${formatter.format(Date(end))}"
+            return "${utcDateWordsOf(start)} - ${utcDateWordsOf(end)}"
         }
 
         Column(

@@ -9,10 +9,6 @@ import com.example.campbnb.models.LotteryModel
 import com.example.campbnb.models.LotteryStatus
 import com.example.campbnb.models.NotificationIntent
 import com.example.campbnb.models.WaitingListEntry
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import com.example.campbnb.models.LotteryEntryStatus
 
 private val DAY_MILLIS = 24L * 60L * 60L * 1000L
@@ -618,10 +614,7 @@ class LotteryController(
      */
     private fun startOfTodayUtc(): Long =
         try {
-            val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            formatter.timeZone = TimeZone.getTimeZone("UTC")
-            val parsed = formatter.parse(DateUtils.today())
-            if (parsed != null) parsed.time else clock()
+            DateUtils.utcDayStartMillis(DateUtils.today())
         } catch (e: Exception) {
             clock()
         }

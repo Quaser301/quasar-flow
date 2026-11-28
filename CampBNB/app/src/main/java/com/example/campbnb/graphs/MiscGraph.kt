@@ -40,6 +40,7 @@ fun NavGraphBuilder.MiscGraph(
     navToStart: () -> Unit,
 
     userModel: UserModel,
+    userRepository: UserRepository,
 
     appViewSettings: AppViewSettingController,
     entrantSettings: EntrantSettingsController,
@@ -63,7 +64,7 @@ fun NavGraphBuilder.MiscGraph(
         val context = LocalContext.current
         var isSaving by remember { mutableStateOf(false) }
         var isDeleting by remember { mutableStateOf(false) }
-        val userController = remember { UserController(userModel, UserRepository()) }
+        val userController = remember { UserController(userModel, userRepository) }
         // Redraw when the model changes, so a new or removed profile image shows right away.
         observeModel(userModel)
         val privileges = userModel.currentUser?.roles ?: emptyList()

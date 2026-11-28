@@ -459,12 +459,13 @@ class ReservationController(private val lotteryController: LotteryController,
 
 Holds `policiesConfirmed: mutableSetOf<String>` in memory — session state, reset on restart.
 
-Private helpers (main's US 02.08.02 rewrite, which made the date rules checkable): `dateFormatter()`
-is a `SimpleDateFormat("yyyy-MM-dd", Locale.US)`, NOT lenient, pinned to UTC; `dateStartMillis(date)`
-is the first millisecond of that UTC day, or `IllegalArgumentException("Invalid date: $date")` when it
-will not parse; `isInsideBookingWindow(date, start, end)` compares those milliseconds against the
-lottery's own window; `areConsecutive(dates)` is true only when the sorted dates step one day at a
-time.
+Private helpers (main's US 02.08.02 rewrite, which made the date rules checkable): `dateStartMillis(date)`
+is models.md's `DateUtils.utcDayStartMillis(date)` — the first millisecond of that UTC day, or
+`IllegalArgumentException("Invalid date: $date")` when it will not parse; `isInsideBookingWindow(date, start, end)`
+compares those milliseconds against the lottery's own window; `areConsecutive(dates)` parses
+and formats through `DateUtils.utcDateFormatter()` (the same UTC-basis formatter, fresh per call) and is
+true only when the sorted dates step one day at a
+time. The controller owns no date format of its own.
 
 - `checkEligibility(lotteryId, lotteryEntryId, entrantId, campsiteId, onEligible: (), onFailure)`
   (private, reached only via `getAvailableDates`), in order: the entrant has not accepted their own

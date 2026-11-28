@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -176,6 +177,219 @@ fun CampBnbApp(
     // screens; the app root keeps its own for the campsite monitor below.
     val campsiteGraphModel = remember { CampsiteModel() }
 
+    // The bottom bar hosts six of these graphs again on its own navigation so a back
+    // press stays inside the bar. The wiring each graph needs is therefore spelled ONCE
+    // here per graph and asked for the stack its back controls move on — the app's nav
+    // for the app host, Home's homeNav for the bar (Template: one mount per graph,
+    // parameterized by the stack). Only that stack differs between the two hosts;
+    // outward jumps — a campsite's details page, search, the notice bridges, the
+    // lottery monitor — always run on the app's nav, which keeps this live Home frame
+    // mounted underneath them.
+    fun NavGraphBuilder.mountExploreOn(bar: NavController) = exploreGraph(
+        navToCampsite = { card ->
+            nav.navigate(
+                Screen.CampsiteDetailsScreen(currentRole(), card.id)
+            )
+        },
+        navToSearch = { text ->
+            nav.navigate(Screen.Search(currentRole(), text))
+        },
+        navToCampDetails = { role, campsiteId ->
+            nav.navigate(Screen.CampsiteDetailsScreen(role, campsiteId))
+        },
+
+        onNavBack = {
+            bar.navigateUp()
+        },
+        onSearchFilterClicked = {
+            nav.navigate(Screen.Search(currentRole(), "", true))
+        },
+        onOpenHistory = {
+            nav.navigate(Screen.Search(currentRole(), "", false, true))
+        },
+        onOpenQr = {
+            nav.navigate(Screen.QrScanner(currentRole()))
+        },
+
+        campsiteRepo = deps.campsiteRepository,
+        campsiteModel = exploreCampsiteModel,
+        campsiteControl = exploreCampsiteController,
+
+        toastGenerator = toast,
+        cameraRefused = deps.cameraRefused
+    )
+
+    fun NavGraphBuilder.mountCampsiteOn(bar: NavController) = campsiteGraph(
+        deviceID = deps.deviceID,
+        appViewSettings = deps.appViewSettings.toAppViewSetting(),
+        notification = deps.notificationController,
+        admin = deps.adminController,
+        currentUserId = deps.currentUserId,
+        currentUserName = { deps.userModel.currentUser?.name ?: "" },
+        fileDownloadWriter = deps.fileDownloadWriter,
+
+        onNavBack = {
+            bar.navigateUp()
+        },
+        // Back from the campsite monitor goes home NAMING the My Campsites tab:
+        // a bare Home pop re-enters Home through its start, which is the first
+        // tab, and landed the owner on Explore (reported regression 9). Naming
+        // the tab sends Home's nested graph the right one.
+        onNavHome = {
+            nav.goHome(currentRole(), Screen.MyCampsites)
+        },
+        onOpenMyCampsites = {
+            nav.navigate(Screen.CampsiteMonitor(currentRole()))
+        },
+        onOpenLotteries = {
+            nav.navigate(Screen.LotteryMonitor)
+        },
+        onOpenReservations = {
+            nav.navigate(Screen.Reservations)
+        },
+        onOpenCampsiteReg = {
+            nav.navigate(Screen.CampsiteRegistration)
+        },
+        onOpenCampsiteDetails = { role, id ->
+            nav.navigate(Screen.CampsiteDetailsScreen(role, id))
+        },
+        onOpenCampsiteEdit = { id ->
+            nav.navigate(Screen.EditCampsite(id))
+        },
+        // A details screen's tab picker goes home naming the tab.
+        onCampsiteDetailsClicked = { role, tab ->
+            nav.goHome(role, tab)
+        },
+
+        campsiteRepo = deps.campsiteRepository,
+        lotteryRepository = deps.lotteryRepository,
+        campsiteModel = campsiteGraphModel,
+
+        toastGenerator = toast,
+    )
+
+    fun NavGraphBuilder.mountCorrespondenceOn(
+        bar: NavController,
+        // Only the bar host passes these: under the bar a chat is state in the tab
+        // the notice was tapped from, not a frame on the bar's stack (a pushed
+        // bridge frame made leaving a chat cost an extra back press).
+        openChatHere: ((String?) -> Unit)? = null,
+        chatOpenFor: () -> String? = { null },
+    ) = CorrespondenceGraph(
+        ownerViewActive = ownerViewActive,
+        userId = deps.deviceID,
+
+        userRepo = deps.userRepository,
+        notifRepo = deps.notificationRepository,
+        reservationRepo = deps.reservationRepository,
+        campsiteRepo = deps.campsiteRepository,
+        lotteryRepo = deps.lotteryRepository,
+
+        userControl = deps.userController,
+        notifControl = deps.notificationController,
+        msgControl = deps.messageController,
+
+        userModel = deps.userModel,
+
+        onNavBack = {
+            bar.navigateUp()
+        },
+        // Tapping a notice hands over the typed Screen route that notice resolves
+        // to, and these invisible frames open the view the notice points at and
+        // pop themselves out of the stack.
+        navToNotif = { screen ->
+            bar.navigate(screen)
+        },
+        // A notice that names the reservations view names the bar's own tab for
+        // it: the tap is one move on the bar's navigation, exactly like moving
+        // between any two other tabs, so the back press that undoes it is one
+        // press and lands on the tab the notice was tapped from.
+        navToReservations = {
+            bar.navigate(Screen.Reservations)
+        },
+        // The lottery monitor is not a bottom bar tab, so the bar's graph does
+        // not register it; that one jump still goes on the app's navigation.
+        navToLotteryMon = {
+            nav.navigate(Screen.LotteryMonitor)
+        },
+        goToReservations = {
+            bar.navigate(Screen.Reservations)
+        },
+
+        openChatHere = openChatHere,
+        chatOpenFor = chatOpenFor,
+
+        toastGen = toast,
+
+        unresolvedProfileText = unresolvedProfileText,
+    )
+
+    fun NavGraphBuilder.mountReservationOn(bar: NavController) = ReservationGraph(
+        userID = deps.deviceID,
+        currentUserId = deps.currentUserId,
+
+        campsiteRepo = deps.campsiteRepository,
+        reservationRepo = deps.reservationRepository,
+        reservationController = deps.reservationController,
+        notificationPreferences = deps.notificationPreferencesService,
+        fileDownloadWriter = deps.fileDownloadWriter,
+
+        onNavBack = {
+            bar.navigateUp()
+        },
+    )
+
+    fun NavGraphBuilder.mountMiscOn(bar: NavController) = MiscGraph(
+        onNavBack = {
+            bar.navigateUp()
+        },
+        navToCampsiteDetails = { role, id ->
+            nav.navigate(Screen.CampsiteDetailsScreen(role, id))
+        },
+        openCampsiteFromCode = { role, id ->
+            // The code's own typed frame is taken out of the stack by the SAME
+            // navigation that lands on the campsite: the frame carries the code's
+            // id, so it stays (a tap names the code it opened), and a pop asked
+            // of a separate navigation is a move the following push may not
+            // keep — which is what left the user back at Home.
+            nav.navigate(Screen.CampsiteDetailsScreen(role, id)) {
+                popUpTo(Screen.QrLinkRoute(id)) { inclusive = true }
+            }
+        },
+        navToMyCampsites = {
+            nav.navigate(Screen.MyCampsites)
+        },
+        navToStart = {
+            nav.navigate(Screen.Start)
+        },
+
+        userModel = deps.userModel,
+        userRepository = deps.userRepository,
+
+        appViewSettings = deps.appViewSettings,
+        entrantSettings = deps.entrantSettings,
+        ownerSettings = deps.ownerSettings,
+        notificationPreferences = deps.notificationPreferencesService,
+        appSettings = deps.appSettingsService,
+        userIdForSettings = deps.currentUserId,
+    )
+
+    // The debug views move no control of their own on either host: both hosts send
+    // a back press home through the app's nav, so the mount takes no stack.
+    fun NavGraphBuilder.mountDebugViews() = DebugGraph(
+        onNavBack = {
+            nav.goHome(currentRole())
+        },
+
+        notificationRepository = deps.notificationRepository,
+
+        userController = deps.userController,
+
+        userModel = deps.userModel,
+
+        adminController = deps.adminController,
+    )
+
     // The app graph opens ON the sign-in graph, not on a screen inside it: a
     // NavHost's start destination must be a direct child of its own graph, and
     // entering a graph node loads that graph's start destination (Screen.Start)
@@ -212,89 +426,11 @@ fun CampBnbApp(
         // Explore and Search. The same graph is mounted again inside Home's tab
         // graph below (further down); this hosts it for the app, for entries that
         // do not come through the bottom bar.
-        exploreGraph(
-            navToCampsite = { card ->
-                nav.navigate(
-                    Screen.CampsiteDetailsScreen(currentRole(), card.id)
-                )
-            },
-            navToSearch = { text ->
-                nav.navigate(Screen.Search(currentRole(), text))
-            },
-            navToCampDetails = { role, campsiteId ->
-                nav.navigate(Screen.CampsiteDetailsScreen(role, campsiteId))
-            },
-
-            onNavBack = {
-                nav.navigateUp()
-            },
-            onSearchFilterClicked = {
-                nav.navigate(Screen.Search(currentRole(), "", true))
-            },
-            onOpenHistory = {
-                nav.navigate(Screen.Search(currentRole(), "", false, true))
-            },
-            onOpenQr = {
-                nav.navigate(Screen.QrScanner(currentRole()))
-            },
-
-            campsiteRepo = deps.campsiteRepository,
-            campsiteModel = exploreCampsiteModel,
-            campsiteControl = exploreCampsiteController,
-
-            toastGenerator = toast,
-            cameraRefused = deps.cameraRefused
-        )
+        mountExploreOn(nav)
 
         // The campsite half: the owner's My Campsites links, campsite registration
         // and editing, and one campsite's details page.
-        campsiteGraph(
-            deviceID = deps.deviceID,
-            appViewSettings = deps.appViewSettings.toAppViewSetting(),
-            notification = deps.notificationController,
-            admin = deps.adminController,
-            currentUserId = deps.currentUserId,
-            currentUserName = { deps.userModel.currentUser?.name ?: "" },
-            fileDownloadWriter = deps.fileDownloadWriter,
-
-            onNavBack = {
-                nav.navigateUp()
-            },
-            // Back from the campsite monitor goes home NAMING the My Campsites tab:
-            // a bare Home pop re-enters Home through its start, which is the first
-            // tab, and landed the owner on Explore (reported regression 9). Naming
-            // the tab sends Home's nested graph the right one.
-            onNavHome = {
-                nav.goHome(currentRole(), Screen.MyCampsites)
-            },
-            onOpenMyCampsites = {
-                nav.navigate(Screen.CampsiteMonitor(currentRole()))
-            },
-            onOpenLotteries = {
-                nav.navigate(Screen.LotteryMonitor)
-            },
-            onOpenReservations = {
-                nav.navigate(Screen.Reservations)
-            },
-            onOpenCampsiteReg = {
-                nav.navigate(Screen.CampsiteRegistration)
-            },
-            onOpenCampsiteDetails = { role, id ->
-                nav.navigate(Screen.CampsiteDetailsScreen(role, id))
-            },
-            onOpenCampsiteEdit = { id ->
-                nav.navigate(Screen.EditCampsite(id))
-            },
-            // A details screen's tab picker goes home naming the tab.
-            onCampsiteDetailsClicked = { role, tab ->
-                nav.goHome(role, tab)
-            },
-
-            campsiteRepo = deps.campsiteRepository,
-            campsiteModel = campsiteGraphModel,
-
-            toastGenerator = toast,
-        )
+        mountCampsiteOn(nav)
 
         // The lottery half: the owner's lottery list, editing, one lottery's
         // details, and an entrant's waitlist.
@@ -305,6 +441,8 @@ fun CampBnbApp(
 
             notification = deps.notificationController,
             userRepository = deps.userRepository,
+            lotteryRepository = deps.lotteryRepository,
+            campsiteRepository = deps.campsiteRepository,
 
             onNavBack = {
                 nav.navigateUp()
@@ -327,111 +465,20 @@ fun CampBnbApp(
         // notice names: tapping a notice hands over the typed Screen route that
         // notice resolves to, and these invisible frames open the view the notice
         // points at and pop themselves out of the stack.
-        CorrespondenceGraph(
-            ownerViewActive = ownerViewActive,
-            userId = deps.deviceID,
-
-            userRepo = deps.userRepository,
-            notifRepo = deps.notificationRepository,
-            reservationRepo = deps.reservationRepository,
-            campsiteRepo = deps.campsiteRepository,
-
-            userControl = deps.userController,
-            notifControl = deps.notificationController,
-            msgControl = deps.messageController,
-
-            userModel = deps.userModel,
-
-            onNavBack = {
-                nav.navigateUp()
-            },
-            navToNotif = { screen ->
-                nav.navigate(screen)
-            },
-            navToReservations = {
-                nav.navigate(Screen.Reservations)
-            },
-            navToLotteryMon = {
-                nav.navigate(Screen.LotteryMonitor)
-            },
-            goToReservations = {
-                nav.navigate(Screen.Reservations)
-            },
-
-            toastGen = toast,
-
-            unresolvedProfileText = unresolvedProfileText,
-        )
+        mountCorrespondenceOn(nav)
 
         // The reservations view: opened by a notification tap, the owner's My
         // Campsites link and the camper's bottom tab.
-        ReservationGraph(
-            userID = deps.deviceID,
-            currentUserId = deps.currentUserId,
-
-            campsiteRepo = deps.campsiteRepository,
-            reservationRepo = deps.reservationRepository,
-            reservationController = deps.reservationController,
-            notificationPreferences = deps.notificationPreferencesService,
-            fileDownloadWriter = deps.fileDownloadWriter,
-
-            onNavBack = {
-                nav.navigateUp()
-            },
-        )
+        mountReservationOn(nav)
 
         // The profile view (which carries the whole settings surface), the reports
         // screen, and the code-link route: the link of a code opened by the phone's
         // own camera arrives here with the code's id, and one navigation both takes
         // that frame off the stack and lands on the campsite it names.
-        MiscGraph(
-            onNavBack = {
-                nav.navigateUp()
-            },
-            navToCampsiteDetails = { role, id ->
-                nav.navigate(Screen.CampsiteDetailsScreen(role, id))
-            },
-            openCampsiteFromCode = { role, id ->
-                // The code's own typed frame is taken out of the stack by the SAME
-                // navigation that lands on the campsite: the frame carries the code's
-                // id, so it stays (a tap names the code it opened), and a pop asked
-                // of a separate navigation is a move the following push may not
-                // keep — which is what left the user back at Home.
-                nav.navigate(Screen.CampsiteDetailsScreen(role, id)) {
-                    popUpTo(Screen.QrLinkRoute(id)) { inclusive = true }
-                }
-            },
-            navToMyCampsites = {
-                nav.navigate(Screen.MyCampsites)
-            },
-            navToStart = {
-                nav.navigate(Screen.Start)
-            },
-
-            userModel = deps.userModel,
-
-            appViewSettings = deps.appViewSettings,
-            entrantSettings = deps.entrantSettings,
-            ownerSettings = deps.ownerSettings,
-            notificationPreferences = deps.notificationPreferencesService,
-            appSettings = deps.appSettingsService,
-            userIdForSettings = deps.currentUserId,
-        )
+        mountMiscOn(nav)
 
         // The admin's debugging views.
-        DebugGraph(
-            onNavBack = {
-                nav.goHome(currentRole())
-            },
-
-            notificationRepository = deps.notificationRepository,
-
-            userController = deps.userController,
-
-            userModel = deps.userModel,
-
-            adminController = deps.adminController,
-        )
+        mountDebugViews()
 
         // Home (Explore plus the role's bottom bar)
         composable<Screen.Home> { entry ->
@@ -457,200 +504,29 @@ fun CampBnbApp(
                 // back where it was; outward jumps — a campsite's details page,
                 // search, the notice bridges — still use the app's nav, which
                 // keeps this live Home frame mounted underneath them.
-                exploreGraph(
-                    navToCampsite = { card ->
-                        nav.navigate(
-                            Screen.CampsiteDetailsScreen(currentRole(), card.id)
-                        )
-                    },
-                    navToSearch = { text ->
-                        nav.navigate(Screen.Search(currentRole(), text))
-                    },
-                    navToCampDetails = { role, campsiteId ->
-                        nav.navigate(Screen.CampsiteDetailsScreen(role, campsiteId))
-                    },
-
-                    onNavBack = {
-                        homeNav.navigateUp()
-                    },
-                    onSearchFilterClicked = {
-                        nav.navigate(Screen.Search(currentRole(), "", true))
-                    },
-                    onOpenHistory = {
-                        nav.navigate(Screen.Search(currentRole(), "", false, true))
-                    },
-                    onOpenQr = {
-                        nav.navigate(Screen.QrScanner(currentRole()))
-                    },
-
-                    campsiteRepo = deps.campsiteRepository,
-                    campsiteModel = exploreCampsiteModel,
-                    campsiteControl = exploreCampsiteController,
-
-                    toastGenerator = toast,
-                    cameraRefused = deps.cameraRefused
-                )
+                mountExploreOn(homeNav)
 
                 // The owner's My Campsites tab: the tab's own screen names the
                 // links it offers, which open on the app's graph above.
-                campsiteGraph(
-                    deviceID = deps.deviceID,
-                    appViewSettings = deps.appViewSettings.toAppViewSetting(),
-                    notification = deps.notificationController,
-                    admin = deps.adminController,
-                    currentUserId = deps.currentUserId,
-                    currentUserName = { deps.userModel.currentUser?.name ?: "" },
-                    fileDownloadWriter = deps.fileDownloadWriter,
-
-                    onNavBack = {
-                        homeNav.navigateUp()
-                    },
-                    onNavHome = {
-                        nav.goHome(currentRole(), Screen.MyCampsites)
-                    },
-                    onOpenMyCampsites = {
-                        nav.navigate(Screen.CampsiteMonitor(currentRole()))
-                    },
-                    onOpenLotteries = {
-                        nav.navigate(Screen.LotteryMonitor)
-                    },
-                    onOpenReservations = {
-                        nav.navigate(Screen.Reservations)
-                    },
-                    onOpenCampsiteReg = {
-                        nav.navigate(Screen.CampsiteRegistration)
-                    },
-                    onOpenCampsiteDetails = { role, id ->
-                        nav.navigate(Screen.CampsiteDetailsScreen(role, id))
-                    },
-                    onOpenCampsiteEdit = { id ->
-                        nav.navigate(Screen.EditCampsite(id))
-                    },
-                    // A details screen's tab picker goes home naming the tab.
-                    onCampsiteDetailsClicked = { role, tab ->
-                        nav.goHome(role, tab)
-                    },
-
-                    campsiteRepo = deps.campsiteRepository,
-                    campsiteModel = campsiteGraphModel,
-
-                    toastGenerator = toast,
-                )
+                mountCampsiteOn(homeNav)
 
                 // Messages, Inbox and Bookings tabs: the same destinations, with
                 // a tap of a notice still running the app's own bridges above.
-                CorrespondenceGraph(
-                    ownerViewActive = ownerViewActive,
-                    userId = deps.deviceID,
-
-                    userRepo = deps.userRepository,
-                    notifRepo = deps.notificationRepository,
-                    reservationRepo = deps.reservationRepository,
-                    campsiteRepo = deps.campsiteRepository,
-
-                    userControl = deps.userController,
-                    notifControl = deps.notificationController,
-                    msgControl = deps.messageController,
-
-                    userModel = deps.userModel,
-
-                    onNavBack = {
-                        homeNav.navigateUp()
-                    },
-                    // A notice that names the reservations view names the bar's own tab
-                    // for it: the tap is one move on the bar's navigation, exactly like
-                    // moving between any two other tabs, so the back press that undoes it
-                    // is one press and lands on the tab the notice was tapped from.
-                    navToNotif = { screen ->
-                        homeNav.navigate(screen)
-                    },
-                    navToReservations = {
-                        homeNav.navigate(Screen.Reservations)
-                    },
-                    // The lottery monitor is not a bottom bar tab, so the bar's graph does
-                    // not register it; that one jump still goes on the app's navigation.
-                    navToLotteryMon = {
-                        nav.navigate(Screen.LotteryMonitor)
-                    },
-                    goToReservations = {
-                        homeNav.navigate(Screen.Reservations)
-                    },
-
-                    // A chat a notice names opens in the messages tab the notice was
-                    // tapped from, on the bar's own state — not as a frame on the bar's
-                    // stack, which is what made leaving one cost an extra back press.
+                mountCorrespondenceOn(
+                    homeNav,
                     openChatHere = deps.openChatHere,
                     chatOpenFor = { deps.openChatReservationId },
-
-                    toastGen = toast,
-
-                    unresolvedProfileText = unresolvedProfileText,
                 )
 
                 // The camper's Reservations tab hosts the view itself.
-                ReservationGraph(
-                    userID = deps.deviceID,
-                    currentUserId = deps.currentUserId,
-
-                    campsiteRepo = deps.campsiteRepository,
-                    reservationRepo = deps.reservationRepository,
-                    reservationController = deps.reservationController,
-                    notificationPreferences = deps.notificationPreferencesService,
-                    fileDownloadWriter = deps.fileDownloadWriter,
-
-                    onNavBack = {
-                        homeNav.navigateUp()
-                    },
-                )
+                mountReservationOn(homeNav)
 
                 // The Profile and Reports windows, plus the code-link route, as the
                 // same graph mounted on the bar's navigation.
-                MiscGraph(
-                    onNavBack = {
-                        homeNav.navigateUp()
-                    },
-                    navToCampsiteDetails = { role, id ->
-                        nav.navigate(Screen.CampsiteDetailsScreen(role, id))
-                    },
-                    // A code's link is queued on the app's own navigation, never on the
-                    // bar's, so this mount never runs that bridge; the same single-move
-                    // open is handed so the graph has one answer for it everywhere.
-                    openCampsiteFromCode = { role, id ->
-                        nav.navigate(Screen.CampsiteDetailsScreen(role, id)) {
-                            popUpTo(Screen.QrLinkRoute(id)) { inclusive = true }
-                        }
-                    },
-                    navToMyCampsites = {
-                        nav.navigate(Screen.MyCampsites)
-                    },
-                    navToStart = {
-                        nav.navigate(Screen.Start)
-                    },
-
-                    userModel = deps.userModel,
-
-                    appViewSettings = deps.appViewSettings,
-                    entrantSettings = deps.entrantSettings,
-                    ownerSettings = deps.ownerSettings,
-                    notificationPreferences = deps.notificationPreferencesService,
-                    appSettings = deps.appSettingsService,
-                    userIdForSettings = deps.currentUserId,
-                )
+                mountMiscOn(homeNav)
 
                 // The admin's Profiles and Notifications debugging tabs.
-                DebugGraph(
-                    onNavBack = {
-                        nav.goHome(currentRole())
-                    },
-
-                    notificationRepository = deps.notificationRepository,
-
-                    userController = deps.userController,
-
-                    userModel = deps.userModel,
-
-                    adminController = deps.adminController,
-                )
+                mountDebugViews()
             }
         }
 

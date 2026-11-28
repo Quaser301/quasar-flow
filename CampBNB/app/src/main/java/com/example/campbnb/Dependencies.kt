@@ -6,6 +6,7 @@ import com.example.campbnb.controller.MessageNotificationAdapter
 import com.example.campbnb.controller.NotificationController
 import com.example.campbnb.controller.UserController
 import com.example.campbnb.data.CampsiteRepository
+import com.example.campbnb.data.LotteryRepository
 import com.example.campbnb.data.NotificationPreferencesService
 import com.example.campbnb.data.AppSettingsService
 import com.example.campbnb.data.FileDownloadWriter
@@ -85,6 +86,9 @@ interface Dependencies {
 
     /** Shared service for campsite availability. */
     val availability: Availability
+
+    /** Shared boundary for lottery data. */
+    val lotteryRepository: LotteryRepository
 
     /** Shared lottery behavior used by reservation workflows. */
     val lotteryController: LotteryController

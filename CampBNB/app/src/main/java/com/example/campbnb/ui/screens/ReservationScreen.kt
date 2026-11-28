@@ -44,9 +44,7 @@ import com.example.campbnb.models.ReservationModel
 import com.example.campbnb.ui.components.describeReservationStatus
 import com.example.campbnb.models.reservationCsvBytesOf
 import com.example.campbnb.models.reservationCsvFileName
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.example.campbnb.ui.components.dateWordsOf
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
@@ -380,8 +378,7 @@ private fun ReservationList(
 
 // The wall-clock date a reservation was booked on, in the app's own date words — the
 // stored epoch millis are a database value, not something a reader is shown.
-private fun describeBookingDate(createdAt: Long): String =
-    SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(createdAt))
+private fun describeBookingDate(createdAt: Long): String = dateWordsOf(createdAt)
 
 @Composable
 private fun ReservationCard(
