@@ -75,9 +75,10 @@ The enum spellings are the database's vocabulary and are never drawn for a perso
 their own lottery, reservation or booking. PURE, directly unit-reachable.
 
 `ui.components/DateWords.kt` — the words a date is drawn with, spelled ONCE here; the
-stored form stays the ISO text of models.DateUtils, these are display only. Month names
-are the VIEWER's locale (`Locale.getDefault()`), so the words read naturally wherever the
-app runs. PURE, directly unit-reachable (pass epoch millis):
+stored form stays the ISO text of models.DateUtils, these are display only. The locale is
+PINNED (`Locale.US`, the same one models.DateUtils pins), so the words are identical on
+every device — this app is a demo and nothing here is asked to read another device&apos;s
+month names. PURE, directly unit-reachable (pass epoch millis, or the stored text):
 - `fun dateWordsOf(epochMillis: Long): String` — `MMM dd, yyyy` in the DEVICE timezone: a
   wall-clock date a person was booked on.
 - `fun dateAndTimeWordsOf(epochMillis: Long): String` — `MMM dd, yyyy HH:mm` device
@@ -85,8 +86,15 @@ app runs. PURE, directly unit-reachable (pass epoch millis):
 - `fun utcDateWordsOf(epochMillis: Long): String` — `MMM dd, yyyy` on the UTC basis: the
   calendar days the date pickers keep as UTC-midnight millis (formatting those in the
   device timezone would show the day before on devices west of UTC).
+- `fun dateWordsOfIsoText(isoText: String): String` — the words for a day a RECORD holds
+  as `yyyy-MM-dd` TEXT, so a screen that has a record&apos;s own text needs no parse of its
+  own: the text goes through models.DateUtils&apos; `utcDayStartMillis` (the records keep
+  their days on the UTC basis) and then through `utcDateWordsOf`. A blank day draws
+  nothing; a day that is not a date draws its OWN text rather than an invented one. NO
+  record is migrated for this — the stored form is unchanged, the words are derived at
+  draw time.
 Which empty state a row draws for an unset date (`"Not set"`, `""`, `"N/A"`) stays the
-screen's decision; only the format is shared.
+screen&apos;s decision; only the format is shared.
 
 ### ui.shared — role maps (second spelling) and small providers
 
@@ -275,9 +283,11 @@ answers for draws the bare word, never the key. Its status is drawn
 through `describeReservationStatus`, and the stored booking timestamp is drawn as a date
 through the screen's own `describeBookingDate` (a `SimpleDateFormat` over the epoch millis,
 device-local — a booking is a wall-clock event, unlike the picker boundaries above which are
-kept on the UTC basis). The stay's own `From:`/`Until:` rows still draw the stored
-`yyyy-MM-dd` text as-is: those are dates a reader needs exactly, not keys, and re-writing
-them is a product decision left for the owner. `ui.screens/DeviceSignInScreen.kt`, `QrScannerScreen.kt`,
+kept on the UTC basis). The stay&apos;s own `From:`/`Until:` rows draw the record&apos;s stored
+`yyyy-MM-dd` day through `dateWordsOfIsoText` — the same words as every other date a person
+reads, and no record is migrated for it (the stored form is unchanged; the words are derived
+at draw time, and an unreadable day draws its own text). The owner settled this format
+choice for the demo and pinned the locale. `ui.screens/DeviceSignInScreen.kt`, `QrScannerScreen.kt`,
 `SetUpScreens.kt` (StartScreen/SignUpScreen/RoleSelectScreen) — Composables, contract = their call sites in app.md.
 `QrScannerScreen` also opens the device camera via androidx.camera when the screen opens and
 draws its live preview once the preview surface arrives (US 01.05.02, live scanner). The ask

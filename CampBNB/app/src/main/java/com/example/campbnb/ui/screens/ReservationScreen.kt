@@ -46,6 +46,7 @@ import com.example.campbnb.ui.components.describeReservationStatus
 import com.example.campbnb.models.reservationCsvBytesOf
 import com.example.campbnb.models.reservationCsvFileName
 import com.example.campbnb.ui.components.dateWordsOf
+import com.example.campbnb.ui.components.dateWordsOfIsoText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
@@ -455,7 +456,7 @@ private fun ReservationCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "From: ${reservation.startDate}",
+                    text = "From: ${dateWordsOfIsoText(reservation.startDate)}",
                     fontSize = 11.sp
                 )
 
@@ -466,7 +467,7 @@ private fun ReservationCard(
             }
 
             Text(
-                text = "Until: ${reservation.endDate}",
+                text = "Until: ${dateWordsOfIsoText(reservation.endDate)}",
                 fontSize = 11.sp
             )
 
