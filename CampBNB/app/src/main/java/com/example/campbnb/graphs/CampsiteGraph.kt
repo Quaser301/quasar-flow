@@ -52,7 +52,8 @@ import com.example.campbnb.viewModels.AppViewSetting
 import kotlinx.serialization.Serializable
 import com.example.campbnb.models.ImageKind
 import com.example.campbnb.ui.admin.AdminImagesScreen
-
+import com.example.campbnb.models.MapPin
+import com.example.campbnb.models.campsitesToMapPins
 
 /**
  * Registers every campsite screen as one sub-graph, entered from My Campsites.
@@ -217,6 +218,10 @@ fun NavGraphBuilder.campsiteGraph(
                 mutableStateOf<String?>(null)
             }
 
+            var mapPins by remember(route.campsiteId) {
+                mutableStateOf<List<MapPin>>(emptyList())
+            }
+
             // Reading the listing is one step, written once: the node runs it when the
             // page opens, and runs it again after a policy action has changed the saved
             // record, so the page shows the record as it now is rather than as it was
@@ -231,6 +236,8 @@ fun NavGraphBuilder.campsiteGraph(
                 // First, retrieve the campsite.
                 campsiteRepo.getAll(
                     onSuccess = { allCampsites ->
+
+                        mapPins = campsitesToMapPins(allCampsites)
 
                         val campsite = allCampsites.firstOrNull {
                             it.id == route.campsiteId
@@ -327,6 +334,7 @@ fun NavGraphBuilder.campsiteGraph(
                     CampsiteDetailsScreen(
                         role = shownRole,
                         campsite = shownDetails,
+                        mapPins = mapPins,
                         onBack = onNavBack,
                         onTabSelected = { tab ->
                             onCampsiteDetailsClicked(route.role, tab)
