@@ -67,8 +67,8 @@ fun ReservationsPanel(
     val context = LocalContext.current
 
     // The cards name the people who booked, so the saved users are loaded when this view
-    // opens; the screen watches the model, so a name shows even when the users arrive
-    // after the reservations were read.
+    // opens. The resolver below reads the model each time a card draws, so a name shows
+    // even when the users arrive after the reservations were read.
     LaunchedEffect(userController) {
         userController.loadAllUsers()
     }
