@@ -53,11 +53,10 @@ fun tabsFor(role: UserRole): List<HomeTab> = when (role) {
     )
     UserRole.ADMIN -> listOf(
         HomeTab("Explore", Screen.Explore),
-        HomeTab("Inbox", Screen.Messages),
-        HomeTab("Reports", Screen.Reports),
+        HomeTab("Message Logs", Screen.AdminMessages),
         HomeTab("Images", Screen.AdminImages),
         HomeTab("Profiles", Screen.AdminProfileView),
-        HomeTab("Notifications", Screen.AdminNotificationView)
+        HomeTab("Notification Logs", Screen.AdminNotificationView)
     )
 }
 

@@ -110,8 +110,9 @@ sealed interface Screen {
     @Serializable
     data object MyCampsites : Screen
 
+    // the admin's log of every message owners sent to entrants (US 03.12.01).
     @Serializable
-    data object Reports : Screen
+    data object AdminMessages : Screen
 
     @Serializable
     data object Flagged : Screen
