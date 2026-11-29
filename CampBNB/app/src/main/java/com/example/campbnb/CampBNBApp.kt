@@ -287,6 +287,7 @@ fun CampBnbApp(
             notifRepo = deps.notificationRepository,
             reservationRepo = deps.reservationRepository,
             campsiteRepo = deps.campsiteRepository,
+            fileDownloadWriter = deps.fileDownloadWriter,
 
             userControl = deps.userController,
             notifControl = deps.notificationController,
@@ -495,6 +496,7 @@ fun CampBnbApp(
                     notifRepo = deps.notificationRepository,
                     reservationRepo = deps.reservationRepository,
                     campsiteRepo = deps.campsiteRepository,
+                    fileDownloadWriter = deps.fileDownloadWriter,
 
                     userControl = deps.userController,
                     notifControl = deps.notificationController,

@@ -175,16 +175,18 @@ class NotificationController(
     /**
      * Who an event has to be told to, taken from the event's own data.
      *
-     * A reservation's confirmation reaches both of its parties because the entrant booked the
-     * dates and the owner is the other half of the booking (US 01.05.01); a cancellation or
-     * rejection reaches only the party that did not cause it. Blanks are dropped and
-     * duplicates folded, so one record is ever stored per user per event.
+     *  A reservation's confirmation reaches both of its parties because the entrant booked the
+     *      * dates and the owner is the other half of the booking (US 01.05.01). A cancellation also
+     *      * reaches both: the owner is told the dates are free, and the entrant gets their own
+     *      * confirmation of the cancellation (US 01.07.02). A rejection reaches only the party that
+     *      * did not cause it. Blanks are dropped and duplicates folded, so one record is ever stored
+     *      * per user per event
      */
     private fun recipientsOf(intent: NotificationIntent): List<String> = when (intent) {
         is NotificationIntent.ReservationConfirmed ->
             listOf(intent.reservation.ownerId, intent.reservation.entrantId)
 
-        is NotificationIntent.ReservationCancelled -> listOf(intent.reservation.ownerId)
+        is NotificationIntent.ReservationCancelled -> listOf(intent.reservation.ownerId, intent.reservation.entrantId)
         is NotificationIntent.ReservationRejected -> listOf(intent.reservation.entrantId)
         is NotificationIntent.MessageArrived -> listOf(intent.message.recipientId)
 

@@ -73,3 +73,19 @@ fun reservationCsvText(reservation: ReservationModel, campsite: Campsite?): Stri
         "Owner,${csvField(owner)}"
     ).joinToString("\n")
 }
+
+/**
+ * The UTF-8 bytes of a cancellation receipt: the same rows as the confirmation CSV, plus a
+ * Status row, so the file proves the reservation was cancelled (US 01.07.02).
+ */
+fun cancellationCsvBytesOf(reservation: ReservationModel, campsite: Campsite?): ByteArray {
+    return utf8BytesOf(reservationCsvText(reservation, campsite) + "\nStatus,Cancelled")
+}
+
+/**
+ * The file name of a cancellation receipt. It differs from the confirmation's name, so
+ * cancelling never overwrites the confirmation CSV of the same reservation.
+ */
+fun cancellationCsvFileName(reservation: ReservationModel): String {
+    return reservationCsvFileName(reservation).removeSuffix(".csv") + "-cancelled.csv"
+}
