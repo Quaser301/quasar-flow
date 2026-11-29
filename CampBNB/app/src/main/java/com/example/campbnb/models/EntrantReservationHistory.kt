@@ -54,3 +54,21 @@ fun pastReasonOf(reservation: ReservationModel): PastReason = when (reservation.
     ReservationStatus.PENDING,
     ReservationStatus.ACTIVE -> PastReason.COMPLETED
 }
+
+/**
+ * Whether the entrant has finished a stay on this reservation, which is what lets them rate and
+ * review the campsite (US 01.13.01, 01.13.02). It is the same test the history's Past tab uses to
+ * mark a reservation "Completed": the dates have ended and it was not cancelled or rejected.
+ *
+ * @param reservation The reservation to check.
+ * @param today Today as yyyy-MM-dd. Defaults to the device's current date.
+ */
+fun hasCompletedStay(
+    reservation: ReservationModel,
+    today: String = DateUtils.today()
+): Boolean {
+    if (isActiveReservation(reservation, today)) {
+        return false
+    }
+    return pastReasonOf(reservation) == PastReason.COMPLETED
+}

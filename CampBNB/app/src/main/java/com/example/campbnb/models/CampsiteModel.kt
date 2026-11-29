@@ -16,6 +16,10 @@ class CampsiteModel : ObservableModel<CampsiteModel>() {
     var statusMessage: String = ""
         private set
 
+    /** The ids of the campsites the signed-in user has finished a stay at. */
+    var stayedCampsiteIds: Set<String> = emptySet()
+        private set
+
     var ownerId: String = ""
         private set
 
@@ -44,6 +48,16 @@ class CampsiteModel : ObservableModel<CampsiteModel>() {
     fun setRatings(list: List<Rating>) {
         ratings = list
         notifyViews()
+    }
+
+    fun setStayedCampsites(ids: Set<String>) {
+        stayedCampsiteIds = ids
+        notifyViews()
+    }
+
+    /** True if the signed-in user has finished a stay at this campsite, so they may rate and review it. */
+    fun hasStayed(campsiteId: String): Boolean {
+        return stayedCampsiteIds.contains(campsiteId)
     }
 
     fun setStatusMessage(message: String) {

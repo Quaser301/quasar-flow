@@ -14,6 +14,7 @@ class CampsiteControllerReviewTest {
     fun saveReview_afterRating_attachesTheTextAndNameToTheRating() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
         val controller = CampsiteController(model, repo)
         controller.saveRating("c1", "u1", 4, "Casey")
 
@@ -31,6 +32,7 @@ class CampsiteControllerReviewTest {
     fun saveReview_beforeRating_isRefused() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
 
         CampsiteController(model, repo).saveReview("c1", "u1", "Casey", "Lovely spot")
 
@@ -42,6 +44,7 @@ class CampsiteControllerReviewTest {
     fun saveReview_withBlankText_isRefused() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
         val controller = CampsiteController(model, repo)
         controller.saveRating("c1", "u1", 3, "Casey")
 
@@ -55,6 +58,7 @@ class CampsiteControllerReviewTest {
     fun saveReview_overTheLimit_isRefused() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
         val controller = CampsiteController(model, repo)
         controller.saveRating("c1", "u1", 3, "Casey")
 
@@ -67,6 +71,7 @@ class CampsiteControllerReviewTest {
     fun ratingAgain_keepsTheReviewAndTheName() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
         val controller = CampsiteController(model, repo)
         controller.saveRating("c1", "u1", 5, "Casey")
         controller.saveReview("c1", "u1", "Casey", "Lovely spot")
@@ -84,6 +89,7 @@ class CampsiteControllerReviewTest {
     fun ratingsFor_onlyReturnsThatCampsitesRatings() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1", "c2"))
         val controller = CampsiteController(model, repo)
         controller.saveRating("c1", "u1", 5, "Casey")
         controller.saveRating("c2", "u1", 3, "Casey")

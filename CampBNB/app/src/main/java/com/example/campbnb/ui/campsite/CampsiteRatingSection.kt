@@ -1,4 +1,3 @@
-// ===== ui/campsite/CampsiteRatingSection.kt =====
 package com.example.campbnb.ui.campsite
 
 import androidx.compose.foundation.layout.Column
@@ -22,13 +21,14 @@ import com.example.campbnb.models.CampsiteModel
 import com.example.campbnb.ui.components.GradientButton
 import com.example.campbnb.ui.shared.observeModel
 
-// Todo: nothing stops a user rating a campsite they have never visited.
-
 /**
  * View: the "Your rating" and "Your review" block for the Details screen (US 01.13.01,
  * US 01.13.02). Tapping a star saves a rating; writing text and pressing "Post review" attaches
  * a review to that rating. The campsite's average is shown in the Details header, which reads
  * the same CampsiteModel, so it updates when the user rates.
+ *
+ * Only a guest who has completed a stay at the campsite gets the stars and the review box;
+ * everyone else sees a short note saying why.
  *
  * @param userName The name shown beside the user's rating and review on the reviews screen.
  */
@@ -44,6 +44,7 @@ fun CampsiteRatingSection(
     observeModel(model)
     LaunchedEffect(campsiteId) {
         controller.loadRatings()
+        controller.loadStays(userId)
     }
 
     // The review the user already posted, so the box starts with it and they can edit it.
@@ -56,22 +57,30 @@ fun CampsiteRatingSection(
 
     Column(modifier = modifier) {
         Text("Rate this campsite", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        RatingStars(
-            currentStars = model.myRating(campsiteId, userId),
-            onRate = { stars -> controller.saveRating(campsiteId, userId, stars, userName) }
-        )
-        OutlinedTextField(
-            value = reviewText,
-            onValueChange = { newText -> reviewText = newText },
-            label = { Text("Write a review") },
-            minLines = 3,
-            modifier = Modifier.fillMaxWidth().testTag("review_input")
-        )
-        GradientButton(
-            text = "Post review",
-            onClick = { controller.saveReview(campsiteId, userId, userName, reviewText) },
-            modifier = Modifier.padding(top = 8.dp).testTag("post_review")
-        )
+        if (model.hasStayed(campsiteId)) {
+            RatingStars(
+                currentStars = model.myRating(campsiteId, userId),
+                onRate = { stars -> controller.saveRating(campsiteId, userId, stars, userName) }
+            )
+            OutlinedTextField(
+                value = reviewText,
+                onValueChange = { newText -> reviewText = newText },
+                label = { Text("Write a review") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth().testTag("review_input")
+            )
+            GradientButton(
+                text = "Post review",
+                onClick = { controller.saveReview(campsiteId, userId, userName, reviewText) },
+                modifier = Modifier.padding(top = 8.dp).testTag("post_review")
+            )
+        } else {
+            Text(
+                text = "Only guests who have stayed at this campsite can rate and review it.",
+                fontSize = 14.sp,
+                modifier = Modifier.testTag("rating_locked")
+            )
+        }
         if (model.statusMessage.isNotBlank()) {
             Text(
                 text = model.statusMessage,
