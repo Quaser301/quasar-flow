@@ -630,7 +630,10 @@ class MessageController(private val repo: MessageRepository,
   reservation UP by its document key (= lottery entry id): absent →
   `Result.failure(NoSuchElementException("Reservation not found"))`; the recipient is the
   OTHER party (owner→entrant / entrant→owner), a sender who is neither →
-  `IllegalArgumentException("Sender is not part of this reservation")`. The built
+  `IllegalArgumentException("Sender is not part of this reservation")` (the SAME words `reply`
+  answers for the same thing); the other party blank in the record →
+  `IllegalArgumentException("The other person in this chat is unknown")`, since the sender IS
+  one of the two but there is nobody to address. The built
   `Message` carries `reservationId = reservation.lotteryEntryId`, both ids, `participantIds
   = [ownerId, entrantId]` in THAT order, the trimmed content, `status = UNREAD`.
 - `reply(conversation: Conversation, ...)` is the same without the lookup (the chat already

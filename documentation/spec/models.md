@@ -60,8 +60,8 @@ class Rating(campsiteId, userId: String = "", stars: Int = 0) : Identifiable()
 // init: id = Rating.makeId(campsiteId, userId)  — the key is "<campsiteId>_<userId>"
 ```
 - One rating per campsite+user: rating again replaces (the key matches — see `data.md`).
-- `makeId(lotteryId, userId) = lotteryId + "_" + userId` is the companion's public helper
-  (its parameter is generically named; used here with the campsite id).
+- `makeId(campsiteId, userId) = campsiteId + "_" + userId` is the companion's public helper
+  (named for the pair it keys, like `WaitingListEntry`'s is named for its own pair).
 
 ```kotlin
 class WaitingListEntry(lotteryId, userId: String = "", joinedAt: Long = 0,

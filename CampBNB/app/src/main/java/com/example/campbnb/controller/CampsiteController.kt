@@ -35,11 +35,6 @@ class CampsiteController (
     }
 
     /**
-     * Shows only the campsites whose name, location or a tag contains [query] (ignoring case)
-     * and that hold at least [guests] people. Blank text or null guests means no filter
-     * (US 01.01.01, 01.01.03).
-     */
-    /**
      * Shows only the campsites that match [query] (name, location or a tag) and every filter
      * set in [filters] (US 01.01.01, 01.01.02, 01.01.03).
      */
@@ -57,7 +52,10 @@ class CampsiteController (
         model.setVisibleCampsites(results)
     }
 
-    /** Kept so existing callers and tests still compile. */
+    /**
+     * Kept so existing callers and tests still compile: the text search above, filtered only
+     * by how many people the campsite must hold. Blank text or null guests means no filter.
+     */
     fun search(query: String, guests: Int?) {
         search(query, SearchFilters(guests = guests))
     }
