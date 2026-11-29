@@ -337,9 +337,10 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
     its own card state itself (`campsite.toCampsiteCardData()`; the failure Toast
     `"Could not load campsites: …"` is the graph's `toastGenerator`), and the pins are the
     listings whose `geoLocation` parses (`models.md` GeoUtils), so the map half of the tab only
-    ever sees places it can actually put a pin on. The cards stay built ONCE per list of
-    campsites (`remember(loadedCampsites)`), not once per draw — the grid redraws every frame
-    and re-converting the whole list was the screen's whole measured cost. The empty/loading
+    ever sees places it can actually put a pin on. The cards and the pins are BOTH built once
+    per list of campsites (`remember(loadedCampsites)`), not once per draw — the grid redraws
+    every frame and re-converting the whole list was the screen's whole measured cost, and the
+    pins are keyed on the same list for the same reason. The empty/loading
     semantics of the screen are ui.md's, and the node's callbacks ARE the graph's parameters, so
     they navigate on the APP graph in either mount:
     NO settings entry at all: the Explore tab's Settings button and its `onSettingsClick`

@@ -90,15 +90,20 @@ fun NavGraphBuilder.exploreGraph(
 
             // The cards are built once per list of campsites, not once per frame: the
             // grid draws them on every draw, and converting the whole list again each
-            // time is what the device profile showed as the screen's whole cost.
+            // time is what the device profile showed as the screen's whole cost. The
+            // pins are keyed on the same list for the same reason.
             val cards = remember(loadedCampsites) {
                 toCardList(loadedCampsites, campsiteModel)
+            }
+
+            val mapPins = remember(loadedCampsites) {
+                campsitesToMapPins(loadedCampsites)
             }
 
             ExploreScreen(
                 recommended = cards,
                 newSites = cards,
-                mapPins = campsitesToMapPins(loadedCampsites),
+                mapPins = mapPins,
                 onCampsiteClick = navToCampsite,
                 onSearch = navToSearch,
                 onFilterClick = onSearchFilterClicked,
