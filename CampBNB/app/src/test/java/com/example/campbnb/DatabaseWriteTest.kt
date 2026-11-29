@@ -8,6 +8,10 @@ package com.example.campbnb
  *
  */
 
+// AI-assisted (US 01.05.02): the conditional-write cases added below were written by Qwen 3.8 Flash
+// IQ1_M against the pinned contract in documentation/spec/database.md. The verbatim prompts for
+// that work are recorded in AI_Disclosure/Wyatt_AI_Use.md.
+
 import com.example.campbnb.database.Identifiable
 import com.example.campbnb.database.WriteEngine
 import com.google.android.gms.tasks.OnFailureListener
@@ -15,7 +19,9 @@ import com.google.android.gms.tasks.OnSuccessListener
 import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Transaction
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -149,5 +155,236 @@ class WriteEngineTest {
         verify(exactly = 1) { mockCollection.document("user_abc") }
         verify(exactly = 1) { mockDocRef.update(updateMap) }
         assertTrue(testResult!!.isSuccess)
+    }
+
+    /**
+     * The two conditional writes (main's PR #175, database.md): each runs as ONE Firestore
+     * transaction, so the check and the write cannot be split by another client. The
+     * transaction plumbing is the one DatabaseTransactionTest proved this SDK needs: the
+     * engine's own transaction block is captured and driven with a mocked Transaction, the
+     * step the real SDK inserts between opening a transaction and invoking its listeners.
+     */
+    @Test
+    fun test_Create_WritesWhenNoDocumentHoldsTheKey() {
+        val user = TestUserWrite("user_abc", "Tester", 42)
+        val freeSnapshot = mockk<DocumentSnapshot>()
+        every { freeSnapshot.exists() } returns false
+
+        val transaction = mockk<Transaction>(relaxed = true)
+        every { transaction.get(any()) } returns freeSnapshot
+        every { transaction.set(any(), any()) } returns transaction
+
+        val callbackSlot = slot<com.google.firebase.firestore.Transaction.Function<Any>>()
+        val optionsSlot = slot<com.google.firebase.firestore.TransactionOptions>()
+        val transactionTask = mockk<Task<Any>>(relaxed = true)
+        every { mockDb.runTransaction(capture(callbackSlot)) } returns transactionTask
+        every { mockCollection.getFirestore() } returns mockDb
+        every { mockDb.runTransaction(capture(optionsSlot), capture(callbackSlot)) } returns transactionTask
+        val successSlot = slot<OnSuccessListener<Any>>()
+        every { transactionTask.addOnSuccessListener(capture(successSlot)) } returns transactionTask
+
+        var testResult: Result<Exception?>? = null
+
+        // Act
+        writeEngine.create(user) { result ->
+            testResult = result
+        }
+
+        // Run the captured engine block, then complete the transaction remotely
+        callbackSlot.captured.apply(transaction)
+        successSlot.captured.onSuccess(null)
+
+        // Assert: the key was read, found free, and written exactly once
+        assertTrue(testResult!!.isSuccess)
+        assertEquals(null, testResult.getOrNull())
+        verify(exactly = 1) { transaction.get(mockDocRef) }
+        verify(exactly = 1) { transaction.set(mockDocRef, any()) }
+    }
+
+    /** A second claim of a key that is already taken surfaces as a failed write, and
+     * nothing is written by the aborted transaction. */
+    @Test
+    fun test_Create_FailsWhenTheKeyIsAlreadyTaken() {
+        val user = TestUserWrite("user_abc", "Tester", 42)
+        val takenSnapshot = mockk<DocumentSnapshot>()
+        every { takenSnapshot.exists() } returns true
+
+        val transaction = mockk<Transaction>(relaxed = true)
+        every { transaction.get(any()) } returns takenSnapshot
+
+        val callbackSlot = slot<com.google.firebase.firestore.Transaction.Function<Any>>()
+        val optionsSlot = slot<com.google.firebase.firestore.TransactionOptions>()
+        val transactionTask = mockk<Task<Any>>(relaxed = true)
+        every { mockDb.runTransaction(capture(callbackSlot)) } returns transactionTask
+        every { mockCollection.getFirestore() } returns mockDb
+        every { mockDb.runTransaction(capture(optionsSlot), capture(callbackSlot)) } returns transactionTask
+        val failureSlot = slot<OnFailureListener>()
+        every { transactionTask.addOnSuccessListener(any()) } returns transactionTask
+        every { transactionTask.addOnFailureListener(capture(failureSlot)) } returns transactionTask
+
+        var testResult: Result<Exception?>? = null
+
+        // Act
+        writeEngine.create(user) { result ->
+            testResult = result
+        }
+
+        // The block throws inside the transaction, which aborts it and reports the failure
+        var abort: Exception? = null
+        try {
+            callbackSlot.captured.apply(transaction)
+        } catch (e: Exception) {
+            abort = e
+        }
+        assertTrue(abort is Exception)
+        failureSlot.captured.onFailure(abort!!)
+
+        // Assert: the read happened, nothing was written, the envelope carries the cause
+        assertTrue(testResult!!.isFailure)
+        assertEquals(abort, testResult.exceptionOrNull())
+        verify(exactly = 0) { transaction.set(any(), any()) }
+    }
+
+    /** The conditional release deletes only when the field already reads the value it
+     * was asked for, and says so through its Boolean envelope. */
+    @Test
+    fun test_DeleteIfFieldMatches_DeletesTheDocumentThatNamesTheReservation() {
+        val mine = mockk<DocumentSnapshot>()
+        every { mine.exists() } returns true
+        every { mine.getString("reservationId") } returns "entry-1"
+
+        val transaction = mockk<Transaction>(relaxed = true)
+        every { transaction.get(any()) } returns mine
+        every { transaction.delete(any()) } returns transaction
+
+        val callbackSlot = slot<com.google.firebase.firestore.Transaction.Function<Any>>()
+        val optionsSlot = slot<com.google.firebase.firestore.TransactionOptions>()
+        val transactionTask = mockk<Task<Any>>(relaxed = true)
+        every { mockDb.runTransaction(capture(callbackSlot)) } returns transactionTask
+        every { mockCollection.getFirestore() } returns mockDb
+        every { mockDb.runTransaction(capture(optionsSlot), capture(callbackSlot)) } returns transactionTask
+        val successSlot = slot<OnSuccessListener<Any>>()
+        every { transactionTask.addOnSuccessListener(capture(successSlot)) } returns transactionTask
+
+        var testResult: Result<Boolean>? = null
+
+        // Act
+        writeEngine.deleteIfFieldMatches("camp1_2026-12-01", "reservationId", "entry-1") { result ->
+            testResult = result
+        }
+
+        callbackSlot.captured.apply(transaction)
+        successSlot.captured.onSuccess(true)
+
+        assertTrue(testResult!!.isSuccess)
+        assertEquals(true, testResult.getOrNull())
+        verify(exactly = 1) { transaction.delete(any()) }
+    }
+
+    /** A document that names ANOTHER reservation is left untouched and the answer is
+     * false — not a failure. */
+    @Test
+    fun test_DeleteIfFieldMatches_LeavesADocumentNamingAnotherReservationAlone() {
+        val others = mockk<DocumentSnapshot>()
+        every { others.exists() } returns true
+        every { others.getString("reservationId") } returns "entry-2"
+
+        val transaction = mockk<Transaction>(relaxed = true)
+        every { transaction.get(any()) } returns others
+
+        val callbackSlot = slot<com.google.firebase.firestore.Transaction.Function<Any>>()
+        val optionsSlot = slot<com.google.firebase.firestore.TransactionOptions>()
+        val transactionTask = mockk<Task<Any>>(relaxed = true)
+        every { mockDb.runTransaction(capture(callbackSlot)) } returns transactionTask
+        every { mockCollection.getFirestore() } returns mockDb
+        every { mockDb.runTransaction(capture(optionsSlot), capture(callbackSlot)) } returns transactionTask
+        val successSlot = slot<OnSuccessListener<Any>>()
+        every { transactionTask.addOnSuccessListener(capture(successSlot)) } returns transactionTask
+
+        var testResult: Result<Boolean>? = null
+
+        // Act
+        writeEngine.deleteIfFieldMatches("camp1_2026-12-01", "reservationId", "entry-1") { result ->
+            testResult = result
+        }
+
+        callbackSlot.captured.apply(transaction)
+        successSlot.captured.onSuccess(false)
+
+        // Assert: the read ran, nothing was deleted, false is a SUCCESSFUL answer
+        assertTrue(testResult!!.isSuccess)
+        assertEquals(false, testResult.getOrNull())
+        verify(exactly = 0) { transaction.delete(any()) }
+    }
+
+    /** An absent document is left alone too — the same false answer, no error. */
+    @Test
+    fun test_DeleteIfFieldMatches_LeavesAnAbsentDocumentAlone() {
+        val absent = mockk<DocumentSnapshot>()
+        every { absent.exists() } returns false
+
+        val transaction = mockk<Transaction>(relaxed = true)
+        every { transaction.get(any()) } returns absent
+
+        val callbackSlot = slot<com.google.firebase.firestore.Transaction.Function<Any>>()
+        val optionsSlot = slot<com.google.firebase.firestore.TransactionOptions>()
+        val transactionTask = mockk<Task<Any>>(relaxed = true)
+        every { mockDb.runTransaction(capture(callbackSlot)) } returns transactionTask
+        every { mockCollection.getFirestore() } returns mockDb
+        every { mockDb.runTransaction(capture(optionsSlot), capture(callbackSlot)) } returns transactionTask
+        val successSlot = slot<OnSuccessListener<Any>>()
+        every { transactionTask.addOnSuccessListener(capture(successSlot)) } returns transactionTask
+
+        var testResult: Result<Boolean>? = null
+
+        // Act
+        writeEngine.deleteIfFieldMatches("camp1_2026-12-01", "reservationId", "entry-1") { result ->
+            testResult = result
+        }
+
+        callbackSlot.captured.apply(transaction)
+        successSlot.captured.onSuccess(false)
+
+        assertTrue(testResult!!.isSuccess)
+        assertEquals(false, testResult.getOrNull())
+        verify(exactly = 0) { transaction.delete(any()) }
+    }
+
+    /** Only a real store error is a failure — and it carries the cause. */
+    @Test
+    fun test_DeleteIfFieldMatches_ReportsAFailedTransactionAsFailure() {
+        val storeError = Exception("network failure")
+        val transaction = mockk<Transaction>(relaxed = true)
+        every { transaction.get(any()) } throws storeError
+
+        val callbackSlot = slot<com.google.firebase.firestore.Transaction.Function<Any>>()
+        val optionsSlot = slot<com.google.firebase.firestore.TransactionOptions>()
+        val transactionTask = mockk<Task<Any>>(relaxed = true)
+        every { mockDb.runTransaction(capture(callbackSlot)) } returns transactionTask
+        every { mockCollection.getFirestore() } returns mockDb
+        every { mockDb.runTransaction(capture(optionsSlot), capture(callbackSlot)) } returns transactionTask
+        val failureSlot = slot<OnFailureListener>()
+        every { transactionTask.addOnSuccessListener(any()) } returns transactionTask
+        every { transactionTask.addOnFailureListener(capture(failureSlot)) } returns transactionTask
+
+        var testResult: Result<Boolean>? = null
+
+        // Act
+        writeEngine.deleteIfFieldMatches("camp1_2026-12-01", "reservationId", "entry-1") { result ->
+            testResult = result
+        }
+
+        // The store read fails inside the transaction, which aborts it
+        var aborted: Exception? = null
+        try {
+            callbackSlot.captured.apply(transaction)
+        } catch (e: Exception) {
+            aborted = e
+        }
+        assertTrue(aborted is Exception)
+        failureSlot.captured.onFailure(aborted!!)
+
+        assertTrue(testResult!!.isFailure)
+        assertEquals(storeError, testResult.exceptionOrNull())
     }
 }

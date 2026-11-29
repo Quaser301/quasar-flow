@@ -113,7 +113,8 @@ class LotteryForceCloseTest {
         assertEquals(chosenEnd, saved.bookingEnd)
     }
 
-    /** A booking that has not opened yet is pulled to now, so the draw is bookable. */
+    /** A booking that has not opened yet is KEPT as the owner chose it: the draw only
+     * pushes a window that has already opened, never one still in the future. */
     @Test
     fun force_closing_opens_a_booking_that_has_not_opened_yet() {
         val now = 1700000000000L
@@ -123,6 +124,34 @@ class LotteryForceCloseTest {
 
         assertEquals(now + 1000L, saved.bookingStart)
         assertTrue(saved.statusAt(now + 1000L) == LotteryStatus.BOOKING)    }
+
+    /** A booking window that has already opened is pushed to the millisecond after the
+     * draw, so the draw never closes the very window it just opened (controller.md,
+     * main's PR #175: `bookingStart = maxOf(existing, now + 1)`). */
+    @Test
+    fun force_closing_pushes_a_booking_that_has_already_opened_to_the_draw() {
+        val now = 1700000000000L
+        val chosenEnd = now + 3L * dayMillis
+        val saved = savedByForceClose(
+            closedAt(now, bookingStart = now - 5000L, bookingEnd = chosenEnd)
+        ) { now }
+
+        assertEquals(now + 1L, saved.bookingStart)
+        assertEquals(chosenEnd, saved.bookingEnd)
+        // the window is open from the millisecond after the draw, at its own boundary
+        assertTrue(saved.statusAt(saved.bookingStart) == LotteryStatus.BOOKING)
+    }
+
+    /** A window that opens exactly at the draw still moves one millisecond past it. */
+    @Test
+    fun force_closing_a_window_opening_exactly_at_the_draw_still_moves_it_past_the_draw() {
+        val now = 1700000000000L
+        val saved = savedByForceClose(
+            closedAt(now, bookingStart = now, bookingEnd = now + 3L * dayMillis)
+        ) { now }
+
+        assertEquals(now + 1L, saved.bookingStart)
+    }
 
     /** A period that already passed is held open for the rest of today, the shortest
      * window a draw can still be booked in. */
