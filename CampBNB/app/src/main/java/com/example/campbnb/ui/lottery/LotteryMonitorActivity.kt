@@ -142,6 +142,17 @@ class LotteryMonitorActivity(
                 )
             }
 
+            // A list that could not be pulled says so instead of drawing nothing. The reason
+            // belongs to the read that failed and is kept beside the list it is about, so it
+            // never goes stale once a later read arrives.
+            if (model.listReadFailure.isNotBlank()) {
+                Text(
+                    text = model.listReadFailure,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp).testTag("lottery_list_read_failure")
+                )
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)

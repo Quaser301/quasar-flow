@@ -169,8 +169,15 @@ class CampsiteMonitorActivity(
                 text = qrDownloadError,
                 color = MaterialTheme.colorScheme.error)
             }
+            // A list that could not be pulled says so; the words below describe an owner
+            // who has nothing registered, not a read that failed.
+            if (model.listReadFailure.isNotBlank()) {
+                Text(
+                text = model.listReadFailure,
+                color = MaterialTheme.colorScheme.error)
+            }
 
-            if (campsites.isEmpty()) {
+            if (campsites.isEmpty() && model.listReadFailure.isBlank()) {
                 Text(
                     text = "You have not registered any campsites yet.",
                     modifier = Modifier.padding(16.dp)

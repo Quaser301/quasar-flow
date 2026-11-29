@@ -210,10 +210,17 @@ open class ObservableModel<M> {
 
 `class CampsiteModel : ObservableModel<CampsiteModel>` — read:
 `allCampsites`, `visibleCampsites`, `selectedCampsite: Campsite?`, `ratings`,
-`statusMessage`, `ownerId`, `ownedCampsites`.
+`statusMessage`, `ownerId`, `ownedCampsites`, `listReadFailure: String`.
+`listReadFailure` is kept APART from `statusMessage` on purpose: that one carries what an
+ACTION answered (a rating, a review, an update), and such a message set while the owner was
+on another screen would otherwise read on the list screen as a list that is missing. A
+failed read of the owner's own list names itself here instead.
 Setters (all notify): `setCampsites(list)` — sets ALL and VISIBLE to the same list;
 `setVisibleCampsites(list)` — browse/search results only; `selectCampsite(campsite?)` —
-Details screen; `setRatings(list)`; `setStatusMessage`; `setOwnedCampsites(list)`.
+Details screen; `setRatings(list)`; `setStatusMessage`; `setOwnedCampsites(list)` — ALSO
+CLEARS `listReadFailure`, since a list that arrived answers the reason an earlier read gave
+for not arriving; `setListReadFailure(reason)` — the reason the owner's list could not be
+read.
 Pure readers (no notify):
 - `averageRating(campsiteId): Double` — mean of `stars` over ratings whose `campsiteId`
   matches; `0.0` when nobody rated it.
@@ -222,9 +229,14 @@ Pure readers (no notify):
   rated it (first match wins; ratings are one-per-pair anyway).
 
 `class LotteryModel : ObservableModel<LotteryModel>` — androidx-backed state. Read
-(getters): `lotteryList: List<Lottery>`, `statusMessage`, `entrantLottery: Lottery?`,
-`entrantIsOnWaitlist: Boolean`, `entrantPosition: Int`.
-Setters `setLotteries`, `setStatusMessage`, `setEntrantStatus(lottery?, onWaitlist, position)` —
+(getters): `lotteryList: List<Lottery>`, `statusMessage`, `listReadFailure: String`,
+`entrantLottery: Lottery?`, `entrantIsOnWaitlist: Boolean`, `entrantPosition: Int`.
+`listReadFailure` is the reason an owner's list could not be read, kept apart from
+`statusMessage` for the same reason as `CampsiteModel`'s: `statusMessage` carries what an
+action answered, and the owner's list screen must not read that as a missing list.
+Setters `setLotteries` — ALSO CLEARS `listReadFailure`, since a list that arrived answers
+the reason an earlier read gave for not arriving; `setStatusMessage`, `setListReadFailure(reason)`,
+`setEntrantStatus(lottery?, onWaitlist, position)` —
 these do NOT notify views (the notifyViews call is commented out in the source; there is
 no observable-notification contract for this model).
 

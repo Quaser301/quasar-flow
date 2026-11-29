@@ -554,6 +554,11 @@ the registration/edit form (register vs edit selected by the `existingCampsite` 
 `ui.campsite/CampsiteMonitorActivity.kt` — an ACTIVITY class (constructor = navigation
 callbacks + `fileDownloadWriter` + `appViewSettings` + `deviceID`; method
 `CampsiteMonitor(model, controller)` renders). Params authoritative from app.md's call site.
+Its drawing body is not a unit target, but two of its rules are truth: a failed QR write and a
+failed read of the owner's own list each name themselves in the error colour (the read's words
+come from the model's `listReadFailure`, models.md), and the "You have not registered any
+campsites yet." words draw ONLY while that channel is BLANK — an owner whose list could not be
+pulled is not being told they have nothing.
 `CampsiteRatingSection(model, controller, campsiteId, userId)`, `CampsiteOwnerActivity`,
 `LotteryJoinSection` (above) — Composables. `CampsiteSearchActivity.kt`/`CampsiteDetailsActivity.kt`
 are 3-line placeholder classes.
@@ -674,8 +679,13 @@ lottery out of the model's list as well as out of the records). A card for a lot
 several owners' campsites) — also carries a `lottery_add_campsite` "Add Campsite" control
 that opens THAT lottery's details: adding one of their own campsites is the one thing a
 joined owner may do, and leaving "Create Lottery" as the only route made a second lottery
-next to the one they had joined. No other card state gets the control, and no lottery
-screen renders a status message.
+next to the one they had joined. No other card state gets the control. The list screen also
+answers a read that FAILED: while the model's `listReadFailure` (models.md — its own channel,
+kept apart from `statusMessage` for that reason) is not blank, its words are drawn in the
+form's error colour above the list under `lottery_list_read_failure`, so an owner whose
+lotteries could not be pulled is told so instead of being shown nothing; the next read that
+arrives clears the channel and the words go away. No lottery screen renders the model's
+`statusMessage`.
 
 ### ui.notification — the log screen
 

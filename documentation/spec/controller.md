@@ -309,7 +309,8 @@ except where stated. All model writes go through the setters specified in `viewM
   but `ownerId` and `id` from the EXISTING record. Store-read failure →
   `Could not verify campsite owner` + false; save result → `Campsite updated successfully`
   true / `Failed to update campsite` false.
-- `loadOwnerCampsites(ownerId)`: `getByOwner` → `setOwnedCampsites`; failure prefix
+- `loadOwnerCampsites(ownerId)`: `getByOwner` → `setOwnedCampsites`; failure goes to the
+  model's `listReadFailure` (NOT `statusMessage` — see models.md) with the prefix
   `Could not load your campsites: `.
 - `makeQrCode(campsiteId, onPayload: (String) -> Unit = {})`: blank id →
   `Please pick a campsite to make a code for`; the store must contain that id (only
@@ -366,6 +367,10 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   — the model shows the live count.
 - `loadOwnerLotteries(ownerId)`: every lottery filtered by `Lottery.visibleTo(ownerId)` into
   the model (created BY or joined BY — the boundary filters, since one query cannot say it).
+  A failed read leaves the list untouched and names itself in the model's `listReadFailure`
+  (NOT `statusMessage`) with the prefix `Could not load lotteries: `, which is what the
+  owner's list screen draws; `loadEntrantStatus`'s failure above still reports through
+  `statusMessage`, since the entrant's join card draws that one.
 - `deleteLottery(lottery, onDone: (Boolean) -> Unit = {})` (US 02.04.08): an owner's lotteries
   view otherwise keeps collecting lotteries whose booking window has already passed, and such a
   lottery can no longer be joined, edited or drawn, so it is only clutter. NOT CLOSED at

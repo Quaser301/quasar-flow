@@ -391,6 +391,70 @@ class LotteryInvitationsTest {
         )
     }
 
+    /** A read that failed names itself in the list's OWN channel, not the one an action
+     * answers through, and leaves the list as it was. */
+    @Test
+    fun a_failed_read_of_the_owners_list_names_itself_in_the_lists_own_channel() {
+        val model = LotteryModel()
+        val repository = mockk<LotteryRepository>()
+        val notifications = mockk<NotificationController>(relaxed = true)
+        val controller = LotteryController(
+            model,
+            repository,
+            mockk<QueryEngine<Lottery>>(),
+            notifications
+        )
+
+        val onGot = slot<Function1<List<Lottery>, Unit>>()
+        val onFailed = slot<Function1<Exception, Unit>>()
+        every {
+            repository.getAllLotteries(capture(onGot), capture(onFailed))
+        } answers {
+            onFailed.captured.invoke(Exception("offline"))
+        }
+
+        controller.loadOwnerLotteries("me-1")
+
+        assertEquals("Could not load lotteries: offline", model.listReadFailure)
+        assertEquals("", model.statusMessage)
+        assertTrue(model.lotteryList.isEmpty())
+    }
+
+    /** The reason belongs to the read that failed: the next read that arrives clears it,
+     * so the words on the list screen never go stale. */
+    @Test
+    fun a_read_that_arrives_clears_the_reason_an_earlier_one_gave() {
+        val model = LotteryModel()
+        val repository = mockk<LotteryRepository>()
+        val notifications = mockk<NotificationController>(relaxed = true)
+        val controller = LotteryController(
+            model,
+            repository,
+            mockk<QueryEngine<Lottery>>(),
+            notifications
+        )
+
+        var readFails = true
+        val onGot = slot<Function1<List<Lottery>, Unit>>()
+        val onFailed = slot<Function1<Exception, Unit>>()
+        every {
+            repository.getAllLotteries(capture(onGot), capture(onFailed))
+        } answers {
+            if (readFails) {
+                readFails = false
+                onFailed.captured.invoke(Exception("offline"))
+            } else {
+                onGot.captured.invoke(emptyList())
+            }
+        }
+
+        controller.loadOwnerLotteries("me-1")
+        assertEquals("Could not load lotteries: offline", model.listReadFailure)
+
+        controller.loadOwnerLotteries("me-1")
+        assertEquals("", model.listReadFailure)
+    }
+
     // Refusals both say who cannot go and fail the caller; nobody signed in cannot
     // accept at all, and no store is reached.
     @Test

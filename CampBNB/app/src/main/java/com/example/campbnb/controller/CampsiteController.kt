@@ -456,7 +456,7 @@ class CampsiteController (
         repo.getByOwner(
             ownerId,
             onSuccess = { campsites -> model.setOwnedCampsites(campsites) },
-            onFailure = { error -> model.setStatusMessage("Could not load your campsites: " + error.message) }
+            onFailure = { error -> model.setListReadFailure("Could not load your campsites: " + error.message) }
         )
     }
 

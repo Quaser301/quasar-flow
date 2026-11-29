@@ -289,7 +289,7 @@ class LotteryController(
     fun loadOwnerLotteries(ownerId: String) {
         repo.getAllLotteries(
             onSuccess = { all -> model.setLotteries(all.filter { it.visibleTo(ownerId) }) },
-            onFailure = { error -> model.setStatusMessage("Could not load lotteries: " + error.message) }
+            onFailure = { error -> model.setListReadFailure("Could not load lotteries: " + error.message) }
         )
     }
 
