@@ -184,7 +184,8 @@ arm any more and the old-code notice was deleted, so a code's link queues only i
 and ONLY a non-null
 screen is set on `pendingScreen` (a link that resolves nothing never overwrites an already-queued
 notification screen). The graph then holds that screen until sign-in has ended and opens it
-once the user is logged in (app.md's pending bridge, `signedIn`): MainActivity runs before any
+once the user is logged in (app.md's pending bridge, which lives inside the live Home frame):
+MainActivity runs before any
 render, so an opened link's user data populates when the graph opens.
 `onDestroy`: `watcher.stop()` before `super.onDestroy()`.
 `watcher` is the lazy `NotificationWatcher(AppContainer.notificationController,
@@ -712,18 +713,22 @@ there (notifications.md owns the format), MainActivity reads it back through
 nothing queues), and the QR half resolves through `models.qrScreenOfLinkPayload` (models.md
 owns that resolver — it delegates to the tested string decision `qrRouteOfLinkPayload` and
 decodes it; the two forms never disagree). The bridge into the graph is
-`LaunchedEffect(deps.pendingScreen, signedIn)`: the member is an interface property so a null-check
+`LaunchedEffect(deps.pendingScreen)` INSIDE the `composable<Screen.Home>` node — NOT at the app
+root, and there is NO `signedIn` flag any more: the member is an interface property so a null-check
 cannot smart-cast it (this batch's compile error), so it captures `deps.pendingScreen` into
-a local first; when non-null AND `signedIn` it runs `nav.navigate(pending)` on the APP graph then
-`deps.onPendingRouteHandled()`. `signedIn` is an app-level flag the local `goHomeAfterSignIn`
-extension sets the moment the FIRST Home opens — i.e. exactly when sign-in ends, on both the
-found-device path and the sign-up path, since both end at `navToHomePage`. The gate is what
-makes a scanned code log the user in before it lands them anywhere: a code's link the device's
-own camera opened at cold start queues a screen BEFORE this app has run, and opening it there
-would show a campsite to a user who is not logged in and has no data loaded (the reported
-"scanning does none of that"). Re-watching on `signedIn` is what re-runs the bridge the moment
-the first Home opens, so the user is signed in and THEN taken to the campsite. A notice that
-arrives during sign-in waits for the same reason. The screens it can queue, and the nodes that answer them:
+a local first; when non-null it runs `nav.navigate(pending)` on the APP graph then
+`deps.onPendingRouteHandled()`. Home is only ever here once sign-in has ended (both the
+found-device path and the sign-up path end at `navToHomePage`, and only `goHomeAfterSignIn`
+opens the first Home), so a bridge that can only run inside a live Home is the same rule as
+before: a code's link the device's own camera opened at cold start queues a screen BEFORE this
+app has run, and opening it there would show a campsite to a user who is not logged in and has
+no data loaded (the reported "scanning does none of that"), so the scan logs the user in first
+and only then lands them at the campsite (US 01.05.02); a notice that arrives during sign-in
+waits for the same reason. The flag form of that rule does not WORK: `goHomeAfterSignIn` set
+`signedIn` in the very navigation that puts Home on screen, so a root bridge re-ran in that same
+frame while that navigation was still in flight, and a second navigation started over a live one
+drops the queued screen while the bridge still clears it — which is what left a scanned code
+never opening its campsite (the device symptom this round fixed). The screens it can queue, and the nodes that answer them:
 - `Screen.Notifications` / `Screen.Messages` (`CorrespondenceGraph` sub-graph START and its
   tab node): a notice whose record names no id falls back to one of these
   (`screenFor` → `Notifications`, or → `Messages` for a MESSAGE with no reservation id);
@@ -734,12 +739,19 @@ arrives during sign-in waits for the same reason. The screens it can queue, and 
   CONFIRMATION, CANCELLATION, REJECTION): there is NO bridge frame for this case — the
   typed screen the notice names is the reservations view itself, so the tap is ONE
   navigation on the navigation the tap belongs to (under the home bar that is the bar's
-  own `navToNotif` = `homeNav.navigate(Screen.Reservations)`, and `Screen.Reservations`
-  is a tab that graph registers). The invisible `Screen.NotifReservations` screen and the
+  own `navToNotif` = `homeNav.navigate(graphStartNodeFor(screen))` — graphs.md's lookup,
+  which for `Screen.Reservations` names the `ReservationGraph` NODE rather than the screen
+  inside it, and for anything that is not a graph's own start (a chat or a booking entry, a
+  CorrespondenceGraph tab) names the screen itself). Naming the node keeps the SAME destination
+  — entering a node loads that graph's own start — and leaves the node as the only frame a
+  back press has to leave. Naming the screen instead pushed that node under it as well, and a
+  node re-renders its own start, so the back press that should have undone the tap only
+  undid the screen and showed the same view again (the reported extra back press). The
+  invisible `Screen.NotifReservations` screen and the
   graph's `popNoticeFrame()` parameter are DELETED end to end: a pop asked of one
   navigation and a push asked of the next are two moves, and which one the navigation
   kept decided the landing — the reported landing back at Home. Naming the destination
-  directly is what makes the back press that undoes a notice tap a single press landing
+  this way is what makes the back press that undoes a notice tap a single press landing
   on the tab the notice was tapped from, exactly like moving between any two other tabs.
   The `onNavBack` the graph still takes serves the other composables. WHICH screen that move
   names follows the live view (US 01.07.01, PR #176): an entrant's stays are the Bookings tab,

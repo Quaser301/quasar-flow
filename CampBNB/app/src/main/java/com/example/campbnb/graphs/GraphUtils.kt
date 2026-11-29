@@ -39,3 +39,24 @@ fun graphNodeFor(screen: Screen): Any = when (screen) {
     Screen.Reservations -> NavGraphNodes.ReservationGraph
     else -> screen
 }
+
+/**
+ * The node to NAVIGATE to instead of a screen that is a graph's own start, so the back
+ * stack carries the one frame a back press has to leave rather than a node frame standing
+ * under the screen it names: navigating to a screen inside a graph pushes that node too,
+ * and a node re-renders its own start, which is the back press that appears to do
+ * nothing. Only a graph's start may be replaced this way — entering a node loads that
+ * graph's own start, so a screen that is any OTHER screen a graph registers (a
+ * CorrespondenceGraph tab, for example) answers as itself, and so does a screen a graph
+ * registers bare. One entry per declared node route, each naming that graph's start.
+ *
+ * @param screen The screen to open.
+ */
+fun graphStartNodeFor(screen: Screen): Any = when (screen) {
+    Screen.Explore -> NavGraphNodes.ExploreGraph
+    Screen.MyCampsites -> NavGraphNodes.CampsiteGraph
+    Screen.LotteryMonitor -> NavGraphNodes.LotteryGraph
+    Screen.Notifications -> NavGraphNodes.CorrespondenceGraph
+    Screen.Reservations -> NavGraphNodes.ReservationGraph
+    else -> screen
+}

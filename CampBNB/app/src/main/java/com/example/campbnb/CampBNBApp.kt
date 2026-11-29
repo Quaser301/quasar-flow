@@ -26,6 +26,7 @@ import com.example.campbnb.graphs.CorrespondenceGraph
 import com.example.campbnb.graphs.ReservationGraph
 import com.example.campbnb.graphs.MiscGraph
 import com.example.campbnb.graphs.DebugGraph
+import com.example.campbnb.graphs.graphStartNodeFor
 import com.example.campbnb.controller.CampsiteController
 import com.example.campbnb.models.CampsiteModel
 import com.example.campbnb.models.Role
@@ -138,13 +139,6 @@ fun CampBnbApp(
         }
     }
 
-    // True once sign-in has ended and the first Home has opened. A code's link that the
-    // device's own camera opened at cold start queues a pending screen before any of this
-    // app has run, and opening it there would show a campsite to a user who is not
-    // logged in and has no data loaded — so the pending bridge waits for this, and the
-    // scan lands the user in the app first and only then at the campsite (US 01.05.02).
-    var signedIn by remember { mutableStateOf(false) }
-
     /**
      * Opens Home at the end of sign-in, evicting the sign-in screens from the back
      * stack: the back gesture (the side scroll on the phone) must not walk a signed-in
@@ -158,7 +152,6 @@ fun CampBnbApp(
      */
     fun NavController.goHomeAfterSignIn(role: UserRole) {
         deps.homeTab = null
-        signedIn = true
         navigate(Screen.Home(role = role)) {
             popUpTo<StartupGraph> { inclusive = true }
             launchSingleTop = true
@@ -296,9 +289,17 @@ fun CampBnbApp(
         },
         // Tapping a notice hands over the typed Screen route that notice resolves
         // to, and these invisible frames open the view the notice points at and
-        // pop themselves out of the stack.
+        // pop themselves out of the stack. A notice that names a whole view names
+        // that view's GRAPH NODE rather than the screen inside it: navigating to the
+        // screen pushes the node under it as well, and a node re-renders its own
+        // start, so the back press that should undo the tap only undoes the screen
+        // and shows the same view again (the reported extra back press). The node
+        // loads the same start screen and is the only frame a back press has to
+        // leave, so one press returns the viewer to where the notice was tapped.
+        // A screen that is not a graph's own start (a chat or a booking entry, a
+        // CorrespondenceGraph tab) still names itself.
         navToNotif = { screen ->
-            bar.navigate(screen)
+            bar.navigate(graphStartNodeFor(screen))
         },
         // A notice that names the reservations view names the bar's own tab for
         // it: the tap is one move on the bar's navigation, exactly like moving
@@ -538,9 +539,27 @@ fun CampBnbApp(
                 // The admin's Profiles and Notifications debugging tabs.
                 mountDebugViews()
             }
+
+            // The pending bridge (a notification tap, or a code's link the device's own
+            // camera opened) lives HERE, inside the live Home frame, rather than at the app
+            // root watching a flag for sign-in having ended. A code's link the camera opened
+            // at cold start queues a screen before any of this app has run, and opening it
+            // there would show a campsite to a user who is not logged in and has no data
+            // loaded — and Home is only ever here once sign-in has ended, so a bridge that
+            // can only run here is that same rule: the scan logs the user in first and only
+            // then lands them at the campsite (US 01.05.02). It is not the same rule written
+            // at the root: setting a flag in the very navigation that puts Home on screen
+            // re-runs a root bridge in that same frame, and a second navigation started over
+            // the one still in flight drops the queued screen while the bridge still clears
+            // it — which is what left a scanned code never opening its campsite.
+            LaunchedEffect(deps.pendingScreen) {
+                val pending = deps.pendingScreen
+                if (pending != null) {
+                    nav.navigate(pending)
+                    deps.onPendingRouteHandled()
+                }
+            }
         }
-
-
     }
 
     // The user stays where they are until they tap OK; only then do they go to the
@@ -559,19 +578,6 @@ fun CampBnbApp(
         )
     }
 
-    // The pending bridge (a notification tap, or a code's link the device's own camera
-    // opened). While sign-in still runs there is nothing to bridge to: the app has no
-    // Home and no loaded user, so the pending screen waits for sign-in to finish and
-    // opens once the user is logged in (US 01.05.02: scanning a code logs the user in
-    // and then lands them at the campsite). Re-watching on [signedIn] is what re-runs
-    // this the moment the first Home opens.
-    LaunchedEffect(deps.pendingScreen, signedIn) {
-        val pending = deps.pendingScreen
-        if (pending != null && signedIn) {
-            nav.navigate(pending)
-            deps.onPendingRouteHandled()
-        }
-    }
 }
 
 

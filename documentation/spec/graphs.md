@@ -42,14 +42,24 @@ sealed interface NavGraphNodes {
 
 Five members. `StartupGraph`, `MiscGraph` and `DebugGraph` are NOT members (see below).
 
-The same file also owns the ONE screen→node lookup, `graphNodeFor(screen): Any` — the
-graph node a screen's content is registered under (Explore→`ExploreGraph`, MyCampsites→
-`CampsiteGraph`, Messages/Bookings/Inbox→`CorrespondenceGraph`, Reservations→
-`ReservationGraph`, anything else — MiscGraph's bare screens and the admin's debug views
-alike — → the screen itself). It lives here rather than in a UI
-file because it is graph knowledge: which node a mount registers each graph under. `HomeScreen`
-calls it to pick its nested start. (`DebugGraph` is NOT a `NavGraphNodes` member, so the
-admin's views map to themselves — a dropped upstream mapping line would not compile.)
+The same file owns the TWO screen→node lookups, both `Any`-typed because a node route and a
+screen are different destinations and a caller passes whichever one it navigates to.
+`graphNodeFor(screen): Any` — the graph node a screen's content is registered under, for
+STARTING on (Explore→`ExploreGraph`, MyCampsites→`CampsiteGraph`, Messages/Bookings/Inbox→
+`CorrespondenceGraph`, Reservations→`ReservationGraph`, anything else — MiscGraph's bare
+screens and the admin's debug views alike — → the screen itself); `HomeScreen` calls it to pick
+its nested start. `graphStartNodeFor(screen): Any` — the node to NAVIGATE to instead of a screen
+that is a graph's OWN start, one entry per declared node route each naming that graph's
+start (`Explore`→`ExploreGraph`, `MyCampsites`→`CampsiteGraph`, `LotteryMonitor`→`LotteryGraph`,
+`Notifications`→`CorrespondenceGraph`, `Reservations`→`ReservationGraph`, anything else → the
+screen itself): navigating to a screen a graph registers pushes that node under it too, and a
+node re-renders its own start, so only a start may be swapped for its node without changing what
+opens — a screen that is any OTHER screen a graph registers (a CorrespondenceGraph tab, for
+example) answers as itself, and so does a screen a graph registers bare. The app root calls it
+from the notice-tap `navToNotif` (app.md). They live here rather than in a UI file because
+which node a mount registers each graph under is graph knowledge. (`DebugGraph` is NOT a
+`NavGraphNodes` member, so the admin's views map to themselves in both — a dropped upstream
+mapping line would not compile.)
 
 ## Every graph: file → entry → node route → start → registered screens
 
