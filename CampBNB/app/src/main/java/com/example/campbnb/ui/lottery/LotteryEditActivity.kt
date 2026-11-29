@@ -377,10 +377,8 @@ class LotteryEditActivity(
             ?.takeIf { it > 0L }
             ?.let { DateUtils.utcDate(it) }
 
-// Booking must begin the day after registration ends.
-        val earliestBooking = registrationEndDate?.let {
-            DateUtils.dayAfter(it)
-        }
+// Booking may open ON the day registration ends; the draw itself is what gates bookings.
+        val earliestBooking = registrationEndDate
 
         val registrationError = when {
             currentRegStartMillis != null &&
@@ -401,8 +399,8 @@ class LotteryEditActivity(
             currentBookingStartMillis != null &&
                     currentBookingEndMillis != null &&
                     currentRegEndMillis != null &&
-                    currentBookingStartMillis <= currentRegEndMillis ->
-                "Booking must start after the registration period ends."
+                    currentBookingStartMillis < currentRegEndMillis ->
+                "Booking cannot start before the day registration ends."
 
             currentBookingStartMillis != null &&
                     currentBookingEndMillis != null &&
@@ -421,6 +419,36 @@ class LotteryEditActivity(
                 "Available dates can't be in the past."
             else -> null
         }
+        // The numeric fields answer the same way the date fields do: the reason a value
+        // fails is drawn under the field it came from, not only in the list by the save
+        // button. A blank field is not a failure, it is a field not filled in yet.
+        val winnersCount = numberOfWinners.toIntOrNull() ?: 0
+        val winnersError = when {
+            numberOfWinners.isNotBlank() && winnersCount < 1 ->
+                "Must be at least 1."
+            numberOfWinners.isNotBlank() && winnersCount >= Int.MAX_VALUE ->
+                "Must be below ${Int.MAX_VALUE}."
+            else -> null
+        }
+
+        val capacityCount = waitlistCapacity.toIntOrNull() ?: 0
+        val capacityError = when {
+            waitlistCapacity.isNotBlank() && capacityCount < winnersCount ->
+                "Must be at least the number of winners ($winnersCount), or blank for unlimited."
+            else -> null
+        }
+
+        // One lottery at a time per campsite: the same read the join path answers from says
+        // whether a campsite picked here already stands in a lottery that has not been drawn.
+        var blockedByUndrawnLottery by remember { mutableStateOf(false) }
+        LaunchedEffect(selectedCampsites.map { it.id }, initialLottery?.id) {
+            controller.hasUndrawnLotteryFor(
+                campsiteIds = selectedCampsites.map { it.id },
+                excludingId = initialLottery?.id ?: "",
+                onResult = { blocked -> blockedByUndrawnLottery = blocked }
+            )
+        }
+
         // Create sets the range. Edit shows it read-only and blocks dates instead,
         // unless the lottery predates this feature and has no range yet.
         val canEditRange = !isEditMode || initialLottery?.availableStartDate.isNullOrBlank()
@@ -617,12 +645,28 @@ class LotteryEditActivity(
                 }
             }
 
+            if (blockedByUndrawnLottery) {
+                Text(
+                    text = "One of these campsites is already in a lottery that has not been drawn. A campsite can only be in one lottery at a time.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("lottery_duplicate_notice")
+                )
+            }
+
             if (!isJoiningOwnerEdit) {
                 OutlinedTextField(
                     value = numberOfWinners,
                     onValueChange = { numberOfWinners = it },
                     label = { Text("Number of Winners") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = winnersError != null,
+                    supportingText = {
+                        Text(
+                            winnersError
+                                ?: "How many entrants win this lottery"
+                        )
+                    },
                     modifier = Modifier.testTag("winners_field").fillMaxWidth()
                 )
 
@@ -631,6 +675,13 @@ class LotteryEditActivity(
                     onValueChange = { waitlistCapacity = it },
                     label = { Text("Waitlist Capacity (leave blank for unlimited)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = capacityError != null,
+                    supportingText = {
+                        Text(
+                            capacityError
+                                ?: "Leave blank to let any number of entrants in"
+                        )
+                    },
                     modifier = Modifier.testTag("waitlist_field").fillMaxWidth()
                 )
 
@@ -894,10 +945,13 @@ class LotteryEditActivity(
                     Text("Cancel")
                 }
                 Button(
-                    enabled = lotteryToSaveAgainst.isValid(
-                        System.currentTimeMillis(),
-                        isEditMode = isEditMode
-                    ),
+                    // A campsite that already stands in an undrawn lottery takes no second
+                    // one; the notice above names which campsite is the clash.
+                    enabled = !blockedByUndrawnLottery &&
+                            lotteryToSaveAgainst.isValid(
+                                System.currentTimeMillis(),
+                                isEditMode = isEditMode
+                            ),
                     onClick = {
                         if (isJoiningOwnerEdit) {
                             // Joining owners add their own campsite to the lottery as it is

@@ -604,18 +604,29 @@ file keeps its registration and booking windows read-only), and the available ra
 on Create and on Edit ONLY while the record on file has no range yet — an older lottery gets its
 range set once, after that the only thing the owner can do is block days inside it. The picker
 boundaries come from the periods the form already holds: the earliest booking day is
-`DateUtils.dayAfter(utcDate(registrationEnd))` and the earliest available day
-`maxOf(today, dayAfter(utcDate(bookingEnd)))` — the UTC read of the stored stamp and the
+`utcDate(registrationEnd)` ITSELF — the booking period may open ON the day registration ends
+(models.md: the draw, not a gap in the dates, is what gates bookings) — and the earliest available
+day `maxOf(today, dayAfter(utcDate(bookingEnd)))`; the UTC read of the stored stamp and the
 `dayAfter` calendar step are the point, so "the day after" never means a millisecond offset.
 Each field then draws its OWN problem under itself instead of the form refusing the record:
 "Registration dates can't be in the past." / "Registration end date must be on or after its
-start date." / "Booking must start after the registration period ends." / "Booking end date must
+start date." / "Booking cannot start before the day registration ends." / "Booking end date must
 be on or after its start date." / "Available dates must start after the booking period ends.
 Pick them again." (that one also fires when the owner moved the booking period after choosing a
 range) and "Available dates can't be in the past." — the last only on Create, matching models.md's
-edit-mode relaxation. The Save control is enabled only while the record it would write passes
-models.md's `isValid(now, isEditMode = true)` in edit mode, and for a JOINING owner the record it
-saves against is the one on file, never the one this form rebuilt.
+edit-mode relaxation. The two number fields answer the same way: "Number of Winners" draws
+"Must be at least 1." or "Must be below 2147483647." under itself when the entry is not a count
+models.md accepts, and "Waitlist Capacity" draws "Must be at least the number of winners (<n>),
+or blank for unlimited." when the entry is below it; a blank field is not a failure, it is a
+field not filled in yet (blank capacity is unlimited per models.md). The form also asks
+controller.md's `hasUndrawnLotteryFor` the campsites it holds selected, and while that answers
+true the notice "One of these campsites is already in a lottery that has not been drawn. A
+campsite can only be in one lottery at a time." is drawn in the form's error colour and the
+Save control is disabled — a campsite holds one lottery at a time, and the lottery an edit is
+standing on is excluded, so an edit is never blocked by itself. The Save control is enabled only
+while the record it would write passes models.md's `isValid(now, isEditMode = true)` in edit mode,
+and for a JOINING owner the record it saves against is the one on file, never the one this form
+rebuilt.
 The four lottery ACTIVITY classes (`LotteryEditActivity`, `LotteryMonitorActivity`,
 `LotteryWaitlistActivity`, `LotteryDetailsActivity`): navigation-callback constructors +
 render methods called from app.md (recorded there) — `selectedLottery` is carried across

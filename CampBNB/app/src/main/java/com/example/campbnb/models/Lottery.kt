@@ -86,6 +86,10 @@ data class Lottery(
             errors.add("The number of winners must be at least 1.")
         }
 
+        if (numberOfWinners >= Int.MAX_VALUE) {
+            errors.add("The number of winners must be below the largest whole number.")
+        }
+
         if (maxBookingDays < 1) {
             errors.add("The maximum booking duration must be at least 1 day.")
         }
@@ -110,10 +114,13 @@ data class Lottery(
             errors.add("Registration cannot end before today.")
         }
 
+        // The booking period may open ON the day registration ends: what keeps a winner
+        // from booking before there is a winner is the draw itself (every booking path is
+        // gated on `drawn`), not a gap in the dates.
         if (registrationEnd != 0L && bookingStart != 0L &&
-            bookingStart <= registrationEnd
+            bookingStart < registrationEnd
         ) {
-            errors.add("The booking period must start after registration ends.")
+            errors.add("The booking period cannot start before the day registration ends.")
         }
 
         if (bookingStart != 0L && bookingEnd != 0L &&

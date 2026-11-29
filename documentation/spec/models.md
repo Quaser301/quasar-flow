@@ -268,7 +268,10 @@ Campsites and the owner:
 - `ownerId` blank → `"The lottery must have a valid owner."`.
 
 Winners, stay length, waitlist:
-- `numberOfWinners < 1` → `"The number of winners must be at least 1."`.
+- `numberOfWinners < 1` → `"The number of winners must be at least 1."`;
+  `numberOfWinners >= Int.MAX_VALUE` → `"The number of winners must be below the largest whole
+  number."` (the cap is bounded at both ends: at least one winner, and a count the records can
+  hold).
 - `maxBookingDays < 1` → `"The maximum booking duration must be at least 1 day."`
   (`ReservationController.createReservation` reads the same field to bound a winner's stay).
 - `waitlistCapacity != null && waitlistCapacity < numberOfWinners` →
@@ -282,7 +285,11 @@ Registration and booking periods:
   UTC-midnight, `dateOf(now)` is the device's today, and comparing the DAYS is what makes a
   lottery registered earlier today still editable. In edit mode the rule is skipped: a lottery
   already on file may legitimately have a registration that has passed.
-- `bookingStart <= registrationEnd` → `"The booking period must start after registration ends."`;
+- `bookingStart < registrationEnd` → `"The booking period cannot start before the day
+  registration ends."` — opening ON the day registration ends is allowed (the stamps are
+  UTC-midnight day starts, so equality is the same day): what keeps a winner from booking
+  before there is a winner is the draw itself, which every booking path is gated on, not a
+  gap in the dates.
   `bookingEnd < bookingStart` → `"The booking end date cannot be before its start date."`
   (both only when neither stamp is `0L`, which the rule above already reported).
 

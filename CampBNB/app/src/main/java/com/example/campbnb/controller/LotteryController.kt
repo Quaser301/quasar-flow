@@ -90,6 +90,44 @@ class LotteryController(
 
 
     /**
+     * Whether one of these campsites already belongs to a lottery that has not been drawn.
+     *
+     * A campsite holds one lottery at a time. Two undrawn lotteries covering the same campsite
+     * would leave the join path picking one of two pools the entrant cannot tell apart, so the
+     * owner is stopped from making the second one. A DRAWN lottery has finished its entries and
+     * does not block a new one.
+     *
+     * @param campsiteIds The campsites the new lottery would cover.
+     * @param excludingId The lottery being edited, so an edit is never blocked by the lottery
+     * it is already standing on.
+     * @param onResult Receives true when an undrawn lottery covers one of them. A read that
+     * fails answers false: the form must not refuse a lottery on records it never got.
+     * @author Qwen 3.8 Flash Next Coder IQ1_M (Alibaba)
+     */
+    fun hasUndrawnLotteryFor(
+        campsiteIds: List<String>,
+        excludingId: String = "",
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        if (campsiteIds.isEmpty()) {
+            onResult(false)
+            return
+        }
+        repo.getAllLotteries(
+            onSuccess = { all ->
+                onResult(
+                    all.any {
+                        it.id != excludingId &&
+                                !it.drawn &&
+                                it.campsiteIds.any { campsite -> campsiteIds.contains(campsite) }
+                    }
+                )
+            },
+            onFailure = { onResult(false) }
+        )
+    }
+
+    /**
      * Loads a lottery by its ID.
      *
      * Used by ReservationController to validate the booking window

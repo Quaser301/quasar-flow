@@ -8,7 +8,9 @@ package com.example.campbnb.lotteryTests
 // to do; a lottery past its booking window is deleted once and the model's list no longer holds
 // it, which is what answers the card the owner pressed on with the card simply gone. The screen
 // is not driven here; the same [LotteryController] the LotteryMonitor mount builds is, over a
-// stubbed repository.
+// stubbed repository. They also cover the duplicate-lottery guard the create form asks this
+// controller: a campsite that already stands in an undrawn lottery is refused, one whose draw
+// is finished is left free, and the lottery an edit is standing on never blocks itself.
 
 import com.example.campbnb.controller.LotteryController
 import com.example.campbnb.controller.NotificationController
@@ -77,6 +79,89 @@ class LotteryDeletionTest {
             asked(true)
             onDelete.captured.invoke(Result.success(null))
         }
+    }
+
+    /** The finished lottery above, but already drawn: its entries are finished. */
+    private fun drawnAt(now: Long): Lottery = Lottery(
+        ownerId = "owner-1",
+        campsiteIds = listOf("camp-one"),
+        registrationStart = now - 6 * dayMillis,
+        registrationEnd = now - 5 * dayMillis,
+        bookingStart = now - 2 * dayMillis,
+        bookingEnd = now - dayMillis,
+        numberOfWinners = 1,
+        drawn = true
+    ).also { it.id = "lot-existing" }
+
+    /** Stubs the whole-collection read so it answers with [found] and never fails. */
+    private fun lotteriesRead(
+        repository: LotteryRepository,
+        found: List<Lottery>
+    ) {
+        val onSuccess = slot<Function1<List<Lottery>, Unit>>()
+        val onFailure = slot<Function1<Exception, Unit>>()
+        every {
+            repository.getAllLotteries(capture(onSuccess), capture(onFailure))
+        } answers {
+            onSuccess.captured.invoke(found)
+        }
+    }
+
+    @Test
+    fun test_AnUndrawnLotteryBlocksASecondOneForTheSameCampsite() {
+        val now = 10000000000000L
+        val model = LotteryModel()
+        val repository = mockk<LotteryRepository>()
+        val controller = controllerOn(model, repository) { now }
+
+        lotteriesRead(repository, listOf(stillBookableAt(now).also { it.id = "lot-existing" }))
+
+        var blocked = false
+        controller.hasUndrawnLotteryFor(listOf("camp-one")) { isBlocked -> blocked = isBlocked }
+
+        assertTrue(
+            "the campsite already stands in a lottery that has not been drawn",
+            blocked
+        )
+    }
+
+    @Test
+    fun test_ADrawnLotteryLeavesTheCampsiteFreeAgain() {
+        val now = 10000000000000L
+        val model = LotteryModel()
+        val repository = mockk<LotteryRepository>()
+        val controller = controllerOn(model, repository) { now }
+
+        lotteriesRead(repository, listOf(drawnAt(now)))
+
+        var blocked = false
+        controller.hasUndrawnLotteryFor(listOf("camp-one")) { isBlocked -> blocked = isBlocked }
+
+        assertFalse(
+            "a lottery that has finished its entries does not block a new one",
+            blocked
+        )
+    }
+
+    @Test
+    fun test_ALotteryNeverBlocksTheEditItIsAlreadyStandingOn() {
+        val now = 10000000000000L
+        val model = LotteryModel()
+        val repository = mockk<LotteryRepository>()
+        val controller = controllerOn(model, repository) { now }
+
+        lotteriesRead(repository, listOf(stillBookableAt(now).also { it.id = "lot-existing" }))
+
+        var blocked = false
+        controller.hasUndrawnLotteryFor(
+            campsiteIds = listOf("camp-one"),
+            excludingId = "lot-existing"
+        ) { isBlocked -> blocked = isBlocked }
+
+        assertFalse(
+            "the lottery being edited is not a second lottery over itself",
+            blocked
+        )
     }
 
     @Test

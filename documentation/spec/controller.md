@@ -336,9 +336,21 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   true ONLY when the document exists AND `drawn` AND `campsiteId in campsiteIds` AND
   `entrantId in winnerIds`; absent/undrawn answers FALSE, not an error.
 - `isBookingOpen(lotteryId, onSuccess: (Boolean), onFailure)`: true only when it exists,
-  `drawn`, and `bookingStart <= clock() <= bookingEnd` (BOTH ends inclusive).
+  `drawn`, and `bookingStart <= clock() <= bookingEnd` (BOTH ends inclusive). This `drawn` gate
+  is what keeps a winner from booking before there is a winner — the dates no longer do it, since
+  a lottery may open its booking period ON the day registration ends (`models.md`).
+- `hasUndrawnLotteryFor(campsiteIds, excludingId = "", onResult: (Boolean) -> Unit = {})` (the
+  duplicate-lottery guard the create form asks): `getAllLotteries` → true when any document that
+  is NOT `drawn`, is not `excludingId`, and covers one of `campsiteIds`; empty `campsiteIds` →
+  false WITHOUT reading. A campsite holds one lottery at a time, so a second undrawn one over it
+  would leave `loadEntrantStatus` below choosing between two pools the entrant cannot tell apart;
+  a DRAWN lottery has finished its entries and leaves the campsite free. `excludingId` is the
+  lottery an edit is standing on, so an edit is never blocked by itself. A read that FAILS answers
+  false — the form must not refuse a lottery on records it never got.
 - `loadEntrantStatus(campsiteId, userId)`: `getAllLotteries` → FIRST lottery in the list
-  covering the campsite with registration open; none → `setEntrantStatus(null, false, 0)`;
+  covering the campsite with registration open (the list's order is Firestore's, UNSPECIFIED —
+  with the guard above two such lotteries can no longer be made, but ones already on file stay
+  indistinguishable); none → `setEntrantStatus(null, false, 0)`;
   found → `loadWaitlist`. Failure message `Could not load lotteries: <msg>`.
   Registration open = NOT `drawn` AND `statusAt(clock()) == OPEN` (`models.md`'s boundaries).
 - `join(lottery, userId)`, all reported through `model.statusMessage`: blank userId →
