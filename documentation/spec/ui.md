@@ -243,9 +243,9 @@ NAMES — `initialTab` is a SCREEN or null, never an index, and the lookup is gr
 `graphNodeFor` in `GraphUtils.kt` (a `NavHost` may only start on a direct child of its own
 graph, so the start names the feature-graph node —
 Explore→`NavGraphNodes.ExploreGraph`, MyCampsites→`CampsiteGraph`, Messages/Bookings/Inbox→
-`CorrespondenceGraph`, Reservations→`ReservationGraph`, the admin debug tabs→`DebugGraph`;
-the Misc tabs Profile/Reports start on the screen itself, being bare direct
-children — graphs.md; `Screen.Flagged` is declared but registered by no graph, so no tab names it). `goHome` naming a tab (the my-campsites back affordances and the
+`CorrespondenceGraph`, Reservations→`ReservationGraph`; the Misc tabs Profile/Reports and the
+admin debug tabs start on the screen itself, being bare direct children — graphs.md; `Screen.Flagged`
+is declared but registered by no graph, so no tab names it). `goHome` naming a tab (the my-campsites back affordances and the
 details-page picker name it) lands the bar there; naming no tab, or naming a screen the live
 bar does not show, opens the first tab. The bar's
 circles

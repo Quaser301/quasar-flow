@@ -258,13 +258,13 @@ The app `NavHost` registers no window directly any more — its only own frame i
 capitalised — the caller spelling IS the declared spelling, so a renamed entry breaks
 the call site at compile time. `GraphUtils.kt` holds the sealed `@Serializable
 NavGraphNodes`: `ExploreGraph`/`CampsiteGraph`/`LotteryGraph`/`CorrespondenceGraph`/
-`ReservationGraph`/`DebugGraph` each wrap their nodes in
+`ReservationGraph` each wrap their nodes in
 `navigation<NavGraphNodes.X>(startDestination = …)`; `startupGraph` wraps its own in
 `navigation<StartupGraph>` — `StartupGraph` is a top-level `@Serializable object` in
 `StartupGraph.kt`, NOT a `NavGraphNodes` member (it is package-visible only so the app root
 can name it in `goHomeAfterSignIn`'s pop — app.md; graphs.md names every node route and
-start destination); `MiscGraph` alone registers bare top-level composables and declares
-no node route at all.
+start destination); `MiscGraph` and `DebugGraph` register bare top-level composables and
+declare no node route at all.
 
 Model/controller instances: the `CampsiteModel`s the graph nodes run over are built at
 the app root and passed in — `exploreCampsiteModel` + `exploreCampsiteController` over
@@ -349,9 +349,9 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   entering a node loads its start destination, so the start NAMES the node:
   Explore→`NavGraphNodes.ExploreGraph`, MyCampsites→`NavGraphNodes.CampsiteGraph`,
   Messages/Bookings/Inbox→`NavGraphNodes.CorrespondenceGraph`,
-  Reservations→`NavGraphNodes.ReservationGraph`, the admin's Profiles/Notifications
-  tabs→`NavGraphNodes.DebugGraph`; the Misc tabs Profile/Reports open on the
-  screen itself, being bare direct children (`Flagged` is named in the bar's comment but
+  Reservations→`NavGraphNodes.ReservationGraph`; the admin's Profiles/Notifications
+  tabs and the Misc tabs Profile/Reports open on the screen itself, being bare direct
+  children (`Flagged` is named in the bar's comment but
   no longer registered, so no tab asks for it)). The `initialTab` seed is a SCREEN, never an
   index: callers that NAME a tab land the bar there — the root passes `campsiteGraph`'s
   `onNavHome` as `nav.goHome(currentRole(), Screen.MyCampsites)` so the campsite
