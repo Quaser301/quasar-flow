@@ -366,7 +366,7 @@ private fun ConfirmationSettingsTab(settings: EntrantSettingsController) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Receive reservation confirmations as", fontSize = 18.sp)
+                Text("Receive reservation confirmations and cancellations as", fontSize = 18.sp)
                 Box {
                     Text(
                         text = deliveryLabel(shown) + "  ▾",

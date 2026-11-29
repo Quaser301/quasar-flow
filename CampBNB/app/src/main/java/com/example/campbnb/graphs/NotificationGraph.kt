@@ -1,8 +1,6 @@
 package com.example.campbnb.graphs
 
-import android.os.Build
 import android.widget.Toast
-import androidx.annotation.RequiresApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -24,11 +22,10 @@ import com.example.campbnb.data.UserRepository
 import com.example.campbnb.destinations.CorrespondenceDestination
 import com.example.campbnb.destinations.InvitationDestination
 import com.example.campbnb.models.BookingCardData
-import com.example.campbnb.models.ReservationStatus
 import com.example.campbnb.models.UserModel
 import com.example.campbnb.ui.inbox.CorrespondenceTabs
-import com.example.campbnb.ui.screens.BookingTab
-import com.example.campbnb.ui.screens.BookingsScreen
+import com.example.campbnb.ui.screens.EntrantReservationScreen
+import com.example.campbnb.ui.screens.ReservationsTab
 import com.example.campbnb.ui.screens.CampsiteCardData
 import com.example.campbnb.data.LotteryRepository
 import com.example.campbnb.database.Database
@@ -63,9 +60,15 @@ import com.example.campbnb.ui.lottery.DateRangePickerModal
 import com.example.campbnb.ui.lottery.fromPickerMillis
 import java.time.LocalDate
 import androidx.compose.material3.Text
+import com.example.campbnb.data.FileDownloadWriter
+import com.example.campbnb.models.Campsite
+import com.example.campbnb.models.ReservationHistoryTab
+import com.example.campbnb.models.ReservationModel
+import com.example.campbnb.models.cancellationCsvBytesOf
+import com.example.campbnb.models.cancellationCsvFileName
+import com.example.campbnb.models.reservationsForTab
 
 
-@RequiresApi(Build.VERSION_CODES.O)
 fun NavGraphBuilder.CorrespondenceGraph(
     currentUserIsOwner: Boolean,
     userId: String,
@@ -74,6 +77,8 @@ fun NavGraphBuilder.CorrespondenceGraph(
     notifRepo: NotificationRepository,
     reservationRepo: ReservationRepository,
     campsiteRepo: CampsiteRepository,
+    // Writes the entrant's cancellation receipt (CSV) to Downloads (US 01.07.02).
+    fileDownloadWriter: FileDownloadWriter,
 
     userControl: UserController,
     notifControl: NotificationController,
@@ -89,7 +94,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
 
     toastGen: (String, Int) -> Unit,
 
-) {
+    ) {
     navigation<NavGraphNodes.CorrespondenceGraph>(startDestination = Screen.Notifications) {
         composable<Screen.Notifications> {
             // Notification and message destinations. Tapping a notification opens the notices a
@@ -194,8 +199,22 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 mutableStateOf(false)
             }
 
-            var pastBookings by remember(userId) {
-                mutableStateOf<List<BookingCardData>>(emptyList())
+            // Every reservation of the entrant, any status. The Active and Past tabs are
+            // filtered from it (US 01.07.01).
+            var entrantReservations by remember(userId) {
+                mutableStateOf<List<ReservationModel>>(emptyList())
+            }
+
+            var campsitesById by remember(userId) {
+                mutableStateOf<Map<String, Campsite>>(emptyMap())
+            }
+
+            var openReservationId by remember(userId) {
+                mutableStateOf<String?>(null)
+            }
+
+            var cancellingReservation by remember(userId) {
+                mutableStateOf(false)
             }
 
             var lotteriesForBookings by remember(userId) {
@@ -210,12 +229,8 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 mutableStateOf<List<BookingCardData>>(emptyList())
             }
 
-            var confirmedBookings by remember(userId) {
-                mutableStateOf<List<BookingCardData>>(emptyList())
-            }
-
             var selectedBookingTab by remember {
-                mutableStateOf(BookingTab.CONFIRMED)
+                mutableStateOf(ReservationsTab.ACTIVE)
             }
 
             var showCampsiteDropdown by remember(userId) {
@@ -232,63 +247,14 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 reservationRepo.getForEntrant(
                     entrantId = userId,
                     onSuccess = { reservations ->
-
-                        // PENDING reservations are newly created reservations.
-                        // ACTIVE reservations are reservations that have started.
-                        val confirmedReservations = reservations.filter {
-                            it.status == ReservationStatus.PENDING ||
-                                    it.status == ReservationStatus.ACTIVE
-                        }
-
-                        val pastReservations = reservations.filter {
-                            it.status == ReservationStatus.PAST
-                        }
+                        entrantReservations = reservations
 
                         campsiteRepo.getAll(
                             onSuccess = { allCampsites ->
+                                campsitesById = allCampsites.associateBy { it.id }
 
                                 bookingCampsiteOptions = allCampsites.map { campsite ->
                                     campsite.id to campsite.campName
-                                }
-
-                                confirmedBookings = confirmedReservations.map { reservation ->
-                                    val campsiteName = allCampsites
-                                        .firstOrNull {
-                                            it.id == reservation.campsiteId
-                                        }
-                                        ?.campName ?: "Campsite"
-
-                                    BookingCardData(
-                                        id = reservation.lotteryEntryId,
-                                        lotteryId = "",
-                                        lotteryEntryId = reservation.lotteryEntryId,
-                                        campsiteId = reservation.campsiteId,
-                                        campsiteNames = listOf(campsiteName),
-                                        status = "Confirmed",
-                                        startDate = reservation.startDate,
-                                        endDate = reservation.endDate,
-                                        guests = reservation.guests
-                                    )
-                                }
-
-                                pastBookings = pastReservations.map { reservation ->
-                                    val campsiteName = allCampsites
-                                        .firstOrNull {
-                                            it.id == reservation.campsiteId
-                                        }
-                                        ?.campName ?: "Campsite"
-
-                                    BookingCardData(
-                                        id = reservation.lotteryEntryId,
-                                        lotteryId = "",
-                                        lotteryEntryId = reservation.lotteryEntryId,
-                                        campsiteId = reservation.campsiteId,
-                                        campsiteNames = listOf(campsiteName),
-                                        status = "Past",
-                                        startDate = reservation.startDate,
-                                        endDate = reservation.endDate,
-                                        guests = reservation.guests
-                                    )
                                 }
 
                                 // Load lottery information so each waiting-list entry
@@ -438,27 +404,71 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 )
             }
 
-            BookingsScreen(
-                confirmedBookings = confirmedBookings,
-                pendingBookings = pendingBookings,
+            EntrantReservationScreen(
+                activeReservations =
+                    reservationsForTab(entrantReservations, ReservationHistoryTab.ACTIVE),
+                pastReservations =
+                    reservationsForTab(entrantReservations, ReservationHistoryTab.PAST),
+                lotteryEntries = pendingBookings,
+                campsitesById = campsitesById,
                 selectedTab = selectedBookingTab,
                 onTabSelected = { selectedBookingTab = it },
 
-                onBookingClick = { booking ->
-                    // Keep your existing booking-click behavior here.
+                selected = entrantReservations.firstOrNull {
+                    it.lotteryEntryId == openReservationId
+                },
+                onSelect = { openReservationId = it.lotteryEntryId },
+                onCloseDetails = { openReservationId = null },
+
+                cancelling = cancellingReservation,
+                onCancelConfirmed = { reservation ->
+                    cancellingReservation = true
+                    reservationController.cancelReservation(
+                        reservationId = reservation.lotteryEntryId,
+                        requesterId = userId,
+                        onSuccess = {
+                            cancellingReservation = false
+                            toastGen("Reservation cancelled.", Toast.LENGTH_SHORT)
+                            // Back to the Active tab; the reload moves the cancelled
+                            // reservation to Past, where it carries the Cancelled chip.
+                            openReservationId = null
+                            selectedBookingTab = ReservationsTab.ACTIVE
+                            bookingsRefreshKey++
+                        },
+                        onFailure = { error ->
+                            cancellingReservation = false
+                            toastGen(
+                                "Could not cancel the reservation: ${error.message}",
+                                Toast.LENGTH_LONG
+                            )
+                        }
+                    )
                 },
 
-                onMessageOwnerClick = { booking ->
-                    if (booking.id.isNotBlank()) {
-                        navToNotif(
-                            Screen.ChatReservationEntry(
-                                reservationID = booking.id
-                            )
-                        )
+                onMessageOwner = { entryId ->
+                    if (entryId.isNotBlank()) {
+                        navToNotif(Screen.ChatReservationEntry(reservationID = entryId))
                     } else {
                         toastGen(
                             "Unable to open chat: booking ID is missing.",
                             Toast.LENGTH_SHORT
+                        )
+                    }
+                },
+
+                onDownloadReceipt = { reservation ->
+                    val fileName = cancellationCsvFileName(reservation)
+                    fileDownloadWriter.downloadFile(
+                        fileName,
+                        cancellationCsvBytesOf(
+                            reservation,
+                            campsitesById[reservation.campsiteId]
+                        )
+                    ) { result ->
+                        toastGen(
+                            if (result.isSuccess) "Saved $fileName to your Downloads folder"
+                            else "Could not save the receipt. Please try again.",
+                            Toast.LENGTH_LONG
                         )
                     }
                 },
@@ -521,7 +531,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                 "Could not load the campsites for this lottery.",
                                 Toast.LENGTH_LONG
                             )
-                            return@BookingsScreen
+                            return@EntrantReservationScreen
                         }
 
                         selectedLotteryCampsiteOptions = lotteryCampsites
@@ -564,7 +574,6 @@ fun NavGraphBuilder.CorrespondenceGraph(
                         )
                     }
                 },
-                pastBookings = pastBookings
             )
 
             val booking = selectedBookingForDates
