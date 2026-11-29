@@ -5,9 +5,6 @@ package com.example.campbnb.models
 
 import com.example.campbnb.notifications.NotificationRoutes
 import com.google.firebase.Timestamp
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import com.example.campbnb.controller.NotificationController
 
 /**
@@ -117,13 +114,13 @@ private fun describeSavedAt(sentAt: Timestamp?): String {
     if (sentAt == null) {
         return "no saved timestamp"
     }
-    return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(sentAt.seconds * 1000L))
+    return DateUtils.logTimeText(sentAt.seconds * 1000L)
 }
 
 /**
  * The collapsed line a log dropdown shows: who sent the notification, how many receivers
- * got it, when it was saved, where opening it goes, and the database key an admin looks
- * the entry up by.
+ * got it, when it was saved, and — only for a viewer who may read an admin's raw
+ * details — where opening it goes and the database key an admin looks the entry up by.
  *
  * Built once per entry while the log is read, never while the screen draws.
  *
@@ -132,16 +129,21 @@ private fun describeSavedAt(sentAt: Timestamp?): String {
  * Where opening goes is named by the campsite copy the record carries — records that
  * copied no name keep their plain section route, which carries no reference either.
  * The entry's database key is written out raw on purpose: it is how an admin finds the
- * record in the collection and reads its raw field values.
+ * record in the collection and reads its raw field values. Naming where a notice opens
+ * and naming its database key are both the debug view's: a viewer listing their own
+ * correspondence gets a bar that ends at the notice's own time.
  *
  * @param group The log entry to describe.
  * @param profileLabel How one profile reference is drawn.
+ * @param showDbIds Whether this viewer may see the raw database key of an entry.
+ * @param showOpens Whether this viewer may see where the notice opens.
  * @return The one-line summary the dropdown bar shows.
  */
 private fun summaryLineOf(
     group: NotificationLogGroup,
     profileLabel: (String) -> String,
     showDbIds: Boolean = true,
+    showOpens: Boolean = true,
 ): String {
     // The bar resolves its sender like every other reference in the log: the listing
     // names people, never the references it holds. No sender means the system's own.
@@ -149,12 +151,15 @@ private fun summaryLineOf(
     // The place a notice opens is named by the record's own copy; only records that
     // copied no name fall back to their route.
     val opens = group.campsiteName.ifBlank { group.routeText }
+    // Where a notice opens is the debug view's to name: a viewer listing their own
+    // correspondence does not need to know where a notice they sent opens on the
+    // other end, so their bar ends at the notice's own time.
+    val opensSegment = if (showOpens) "  -  opens $opens" else ""
     // The db key is the lookup handle an admin reads a record's raw field values by, so
-    // only a viewer who may see raw references is shown it. A viewer who may not gets a
-    // bar that ends at where the notice opens.
+    // only a viewer who may see raw references is shown it.
     val dbSegment = if (showDbIds) "  -  DB ID ${group.notificationId}" else ""
     return "sent by $sender  -  ${group.recipientIds.count()} recipient(s)  -  " +
-        "${group.sentAtLabel}  -  opens $opens$dbSegment"
+        "${group.sentAtLabel}$opensSegment$dbSegment"
 }
 
 /**
@@ -201,8 +206,9 @@ fun notificationLogGroupsFor(notifications: List<Notification>): List<Notificati
  * @param logs The log entries, in the order they are shown.
  * @param openLogIds The entries whose dropdown is open.
  * @param profileLabel How one profile reference is drawn; the caller resolves references.
- * @param showDbIds Whether a viewer may see the raw database key of an entry; a viewer
- *     who may not gets bars that end at where the notice opens.
+ * @param showDbIds Whether a viewer may see the raw database key of an entry.
+ * @param showOpens Whether a viewer may see where the notice opens; a viewer who may
+ *     see neither gets a bar that ends at the notice's own time.
  * @return The lines to draw, one per entry plus the detail of each open entry.
  */
 fun notificationLogLinesFor(
@@ -211,9 +217,10 @@ fun notificationLogLinesFor(
     // Placed before the label resolver so a caller that hands one as a trailing lambda
     // keeps working.
     showDbIds: Boolean = true,
+    showOpens: Boolean = true,
     profileLabel: (String) -> String,
 ): List<NotificationLogLine> =
-    logs.flatMap { group -> logLinesOf(group, group.logId in openLogIds, profileLabel, showDbIds) }
+    logs.flatMap { group -> logLinesOf(group, group.logId in openLogIds, profileLabel, showDbIds, showOpens) }
 
 /**
  * The lines of one entry: its bar, and when that bar is open, its receivers and its notice.
@@ -223,11 +230,12 @@ private fun logLinesOf(
     expanded: Boolean,
     profileLabel: (String) -> String,
     showDbIds: Boolean = true,
+    showOpens: Boolean = true,
 ): List<NotificationLogLine> {
     val bar = NotificationLogLine(
         group.logId,
         group.logId,
-        summaryLineOf(group, profileLabel, showDbIds) + if (expanded) " - open" else " - tap to open",
+        summaryLineOf(group, profileLabel, showDbIds, showOpens) + if (expanded) " - open" else " - tap to open",
         LogLineStyle.DROPDOWN
     )
     if (!expanded) {

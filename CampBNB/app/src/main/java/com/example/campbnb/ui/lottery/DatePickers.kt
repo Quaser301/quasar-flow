@@ -15,11 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.campbnb.models.DateUtils
+import com.example.campbnb.models.DateUtils.isoTextUtc
 import com.example.campbnb.models.DateUtils.today
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
+import com.example.campbnb.models.DateUtils.utcDayStartMillis
 
 /**
  * UI file andrioid's date range picker modal to be used for the lottery and booking
@@ -120,14 +118,10 @@ class DateWindow(
 }
 
 /** Converts a date picker's UTC-midnight millis into yyyy-MM-dd. */
-fun fromPickerMillis(utcMillis: Long): String = DateUtils.utcDate(utcMillis)
+fun fromPickerMillis(utcMillis: Long): String = isoTextUtc(utcMillis)
 
 /** Converts yyyy-MM-dd into the UTC-midnight millis a date picker uses. */
-fun toPickerMillis(date: String): Long {
-    val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    format.timeZone = TimeZone.getTimeZone("UTC")
-    return format.parse(date)!!.time
-}
+fun toPickerMillis(date: String): Long = utcDayStartMillis(date)
 
 /** Today's date (device timezone) as the UTC-midnight millis a date picker uses. */
-fun todayAsPickerMillis(): Long = toPickerMillis(today())
+fun todayAsPickerMillis(): Long = utcDayStartMillis(today())

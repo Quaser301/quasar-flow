@@ -48,8 +48,53 @@ also holds the shared widgets (`GradientButton`, `BackArrow`, `TextField`…, dr
   unresolvable profile reference takes for a reader who may NOT read the raw database key
   it stands for: the bare word, with no key they could not look up. Which of the two a
   listing draws is the caller's decision, keyed on the live `AppView` setting (app.md):
-  only a viewer whose view is the admin's gets the key.
+  only a viewer whose view is the admin's gets the key. A listing that is never the admin's
+  (the reservation cards) always takes the anonymous one.
 Both PURE, directly unit-reachable (build `User`s per models.md).
+
+`ui.components/CampsiteLabel.kt`:
+- `fun campsiteLabelOf(campsite: Campsite?): String` — no record found → `"unknown campsite"`;
+  the record's `campName` TRIMMED and empty → `"(no name)"`; otherwise the TRIMMED name.
+  NO raw database key is ever drawn: a campsite reference is a name or a placeholder, and
+  only the admin's debug view reads keys at all — it reads them from the records, never
+  through a name. PURE, directly unit-reachable (build `Campsite`s per models.md).
+
+`ui.components/StatusLabel.kt` — TOTAL enum→words maps, pure, the app's own vocabulary:
+- `fun describeLotteryStatus(status: LotteryStatus): String` — UPCOMING→`"Not open yet"`,
+  OPEN→`"Open for entries"`, DRAWN→`"Entries drawn"`, BOOKING→`"Booking window open"`,
+  CLOSED→`"Closed"`.
+- `fun describeReservationStatus(status: ReservationStatus): String` — PENDING→`"Awaiting
+  confirmation"`, ACTIVE→`"Confirmed"`, PAST→`"Completed"`, CANCELLED→`"Cancelled"`,
+  REJECTED→`"Declined"`.
+- `fun describeLotteryEntryStatus(status: LotteryEntryStatus): String` — WAITING_FOR_DRAW→
+  `"Waiting for draw"`, WON_AWAITING_RESPONSE→`"Won — response needed"`, ACCEPTED→`"Select
+  dates"`, DECLINED→`"Declined"`, NOT_SELECTED→`"Not selected"`. Which states a listing
+  SHOWS stays the listing's decision (the bookings cards draw only the first three); the
+  words are spelled once here.
+The enum spellings are the database's vocabulary and are never drawn for a person reading
+their own lottery, reservation or booking. PURE, directly unit-reachable.
+
+`ui.components/DateWords.kt` — the words a date is drawn with, spelled ONCE here; the
+stored form stays the ISO text of models.DateUtils, these are display only. The locale is
+PINNED (`Locale.US`, the same one models.DateUtils pins), so the words are identical on
+every device — this app is a demo and nothing here is asked to read another device's
+month names. PURE, directly unit-reachable (pass epoch millis, or the stored text):
+- `fun dateWordsOf(epochMillis: Long): String` — `MMM dd, yyyy` in the DEVICE timezone: a
+  wall-clock date a person was booked on.
+- `fun dateAndTimeWordsOf(epochMillis: Long): String` — `MMM dd, yyyy HH:mm` device
+  timezone, for the rows that name a moment rather than a day.
+- `fun utcDateWordsOf(epochMillis: Long): String` — `MMM dd, yyyy` on the UTC basis: the
+  calendar days the date pickers keep as UTC-midnight millis (formatting those in the
+  device timezone would show the day before on devices west of UTC).
+- `fun dateWordsOfIsoText(isoText: String): String` — the words for a day a RECORD holds
+  as `yyyy-MM-dd` TEXT, so a screen that has a record's own text needs no parse of its
+  own: the text goes through models.DateUtils' `utcDayStartMillis` (the records keep
+  their days on the UTC basis) and then through `utcDateWordsOf`. A blank day draws
+  nothing; a day that is not a date draws its OWN text rather than an invented one. NO
+  record is migrated for this — the stored form is unchanged, the words are derived at
+  draw time.
+Which empty state a row draws for an unset date (`"Not set"`, `""`, `"N/A"`) stays the
+screen's decision; only the format is shared.
 
 `ui.components/Glyphs.kt` is drawing-only, but one of its widgets carries an interaction rule
 (main's WOW Factor): `RepeatableArrowButton(arrow, description, enabled, onClick)` is the map's
@@ -78,7 +123,11 @@ deleted once nothing read it — the file is the adapter alone):
   — the ADAPTER over the two interfaces: the device calls it once per frame with an
   `ImageProxy`, it copies that frame's first plane into a flat grey buffer and hands
   it to `qrTextOfFramePixels`; each code's text answers through `onText`. A frame
-  holding no readable code answers nothing.
+  holding no readable code answers nothing. The proxy is RELEASED once per frame —
+  `image.close()` in a `finally`, so the release runs even when reading throws: an
+  `ImageProxy` is an `AutoCloseable` borrowed off Camera X's own frame pool, and a
+  reader that never closes it exhausts that pool after a handful of frames, after
+  which the scanner stops answering at all.
 - `fun cameraFrameAnalysis(onText: (String) -> Unit): androidx.camera.core.ImageAnalysis`
   — the analysis node with that reader attached, built in one step so a screen only
   binds what it gets.
@@ -234,13 +283,28 @@ details route a card tap opens; a pin with no card opens nothing. `ui.screens/Re
 rendering back into a screen and left `panels/ReservationPanel.kt` as its loader, so its contract is
 that mount in app.md): it takes `campsites: List<Campsite>`, `selectedCampsiteId: String?`,
 `selectedFilter: ReservationFilter` (controller.md's vocabulary), `reservations: List<ReservationModel>`,
-`viewerIsOwner: Boolean = false`, defaulted `onRejectReservation: (ReservationModel) -> Unit = {}`,
+`viewerIsOwner: Boolean = false`, defaulted `entrantNameOf: (String) -> String = anonymousProfileLabel`
+(the name channel: the loader resolves an entrant reference against the saved users, and a screen
+with no loader behind it keeps the bare word), defaulted `onRejectReservation: (ReservationModel) -> Unit = {}`,
 `onCampsiteSelected: (String) -> Unit`, `onFilterSelected: (ReservationFilter) -> Unit`, `onBack: () -> Unit`,
 and defaulted `csvPreferences`/`currentUserId`/`fileDownloadWriter` (which default to the no-service
 stand-ins). Its private parts are `CampsiteSelector`, `ReservationFilterTabs`, `ReservationTab`,
 `ReservationList`, `ReservationCard`; the reject affordance is drawn only when
 `viewerIsOwner AND selectedFilter == ReservationFilter.PENDING` — an owner may reject a stay whose
-dates have not started, and nothing else. `ui.screens/DeviceSignInScreen.kt`, `QrScannerScreen.kt`,
+dates have not started, and nothing else. The card names the person who booked — a `Booked by <name>`
+row under the campsite name, drawn only when the card's entrant is NOT the reader (the reader's own
+stays are not named: they already know who booked them) — through `entrantNameOf`, so an owner reading
+a pending stay knows whose stay it is. NO opaque key is drawn anywhere on the card: the entrant's
+database key and the lottery-entry key are never shown, and an entrant reference no saved profile
+answers for draws the bare word, never the key. Its status is drawn
+through `describeReservationStatus`, and the stored booking timestamp is drawn as a date
+through the screen's own `describeBookingDate` (a `SimpleDateFormat` over the epoch millis,
+device-local — a booking is a wall-clock event, unlike the picker boundaries above which are
+kept on the UTC basis). The stay&apos;s own `From:`/`Until:` rows draw the record&apos;s stored
+`yyyy-MM-dd` day through `dateWordsOfIsoText` — the same words as every other date a person
+reads, and no record is migrated for it (the stored form is unchanged; the words are derived
+at draw time, and an unreadable day draws its own text). The owner settled this format
+choice for the demo and pinned the locale. `ui.screens/DeviceSignInScreen.kt`, `QrScannerScreen.kt`,
 `SetUpScreens.kt` (StartScreen/SignUpScreen/RoleSelectScreen) — Composables, contract = their call sites in app.md.
 `QrScannerScreen` also opens the device camera via androidx.camera when the screen opens and
 draws its live preview once the preview surface arrives (US 01.05.02, live scanner). The ask
@@ -479,8 +543,9 @@ starts.
 `ui.campsite/CampsiteScreenData.kt`: `toCardData(campsite, model)` / `toCardList(campsites, model)`
 → `ui.screens.CampsiteCardData` (copy id/name/location/maxOccupancy + the MODEL's
 `averageRating`/`ratingCount` for that id) and `toDetails(campsite, model)` →
-`ui.details.CampsiteDetails` (same + `tags = campsite.tags` as stored — no amenities merge;
-the app.md Details-screen loader is the one that merges). PURE over plain `Campsite` values
+`ui.details.CampsiteDetails` (same + `tags = campsite.tags` and `amenities = campsite.campAmenities`
+as stored — the two halves stay SEPARATE, no merge; the app.md Details-screen loader passes
+them the same way). PURE over plain `Campsite` values
 + a `CampsiteModel` (fresh model ⇒ rating 0 / count 0 — models.md). Unit-reachable.
 `ui.campsite/CampsiteEditActivity.kt` declares `CampsiteRegistrationForm(onBack, onUpload(campsite, …), existingCampsite = default)` —
 the registration/edit form (register vs edit selected by the `existingCampsite` parameter).
@@ -495,10 +560,10 @@ are 3-line placeholder classes.
 
 `ui.lottery/DatePickers.kt`:
 - `fun fromPickerMillis(utcMillis: Long): String` — `yyyy-MM-dd` formatted in EXPLICIT UTC
-  (`Locale.US`, `TimeZone.getTimeZone("UTC")`). PURE — assert on fixed longs (e.g. a known
+  (models.md's `DateUtils.isoTextUtc` — the one library's UTC basis). PURE — assert on fixed longs (e.g. a known
   UTC-midnight value maps to its date; DST/timezone of the device must NOT leak in).
 - `fun todayAsPickerMillis(): Long` — `models.DateUtils.today()` (models.md: today's `yyyy-MM-dd`)
-  PARSED back as UTC-midnight millis. Reachable; pair it with `fromPickerMillis` only
+  PARSED back as UTC-midnight millis (models.md's `DateUtils.utcDayStartMillis`). Reachable; pair it with `fromPickerMillis` only
   inside one calendar day (`fromPickerMillis(todayAsPickerMillis())` equals models.md's
   `today()` — but a test straddling midnight may see the next day; prefer the direct
   fixed-long assertions).
@@ -560,9 +625,27 @@ picker's UTC-midnight millis on an explicit UTC basis — a device-local formatt
 day before on both endpoints west of UTC (fix 13) — edit renders a creator-only
 "Force Close" control delegating to controller.md's `forceCloseLottery` (feature 1), and
 for a JOINING owner (the record's `ownerId` is not the viewer) the campsite picker starts
-EMPTY — they are adding, and the campsites they do not own are never offered — while the
-save hands controller.md's `saveCampsitesEditedBy` the lottery AS IT IS ON FILE, never the
-record this form rebuilt, so the primary owner and every parameter survive the add;
+at their OWN campsites the lottery already covers — an unchecked campsite of their own is
+one they take OUT, so a picker that started empty read as one that removed every campsite
+the lottery covers — and the campsites they do not own are never offered to them; the
+invitation picker is NOT drawn for them at all, since an owner who joined by invitation
+cannot invite anyone further; the save hands controller.md's `saveCampsitesEditedBy` the
+lottery AS IT IS ON FILE, never the record this form rebuilt, so the primary owner and
+every parameter survive the edit. For the PRIMARY owner's edit the picker ALSO shows the
+campsites that lottery covers which they do not own, already checked: the primary owner
+owns the whole booking, so an invited owner's campsite is theirs to take out, and leaving
+it unchecked is what does that. Either edit path loads the names through controller.md's
+`loadCampsitesCoveredBy`, not only the viewer's own, and the MONITOR's card for a lottery
+names EVERY campsite id that lottery covers the same way — a listing that only reads one
+owner's own has no name for the campsites the invited owners own and draws the record's
+key, which is what the owners saw as UUIDs; since that fix the names of BOTH details and
+monitor screens are read through ui.components' `campsiteLabelOf`, so an unread reference
+draws `"unknown campsite"` and a nameless record draws `"(no name)"` — no lottery screen
+draws a raw key at all, and a lottery's state is drawn in the app's own words through
+`describeLotteryStatus`, never as the enum spelling; the edit's invitation picker names
+each candidate through `profileLabelOf` and draws NO key under the name (the raw UUID row
+under every candidate was the owner's view of a database value), and its force-close hands
+`forceCloseLottery` a resolver built the same way;
 edit's invited-owner panel is a FIXED-VISIBLE-HEIGHT scrollable sheet, not a dropdown:
 six rows visible at 56.dp each (sheet height = `rowHeight × visibleRows`, and the
 multiplication is only ever Dp × Int), rows full-width at one row height with a checkbox
@@ -590,15 +673,18 @@ screen renders a status message.
 makes late-loaded profiles re-resolve profile references — bar senders and receiver lines
 alike; the default is a private model that is never
 notified), `rawIdsAllowed` (default true — a viewer who may NOT read a raw database key
-passes false and every bar ends where the notice opens; only the admin's own debug view
-leaves it true), `deleteNotice` (optional `(String, (removed: Boolean) -> Unit) -> Unit` —
+passes false; only the admin's own debug view leaves it true), `showOpens` (default true —
+where a notice opens is the debug view's to name: a viewer listing their OWN correspondence
+passes false and every bar ends at the notice's own time, since where a notice they sent
+opens on the other end is not something they have a use for; only the admin's own debug
+view leaves it true), `deleteNotice` (optional `(String, (removed: Boolean) -> Unit) -> Unit` —
 when the caller can remove one saved notice, it hands the action and each bar grows a
 `log_delete` control that passes that bar's entry id, resolved through the view model's
 `entryIdFor`, and a continuation for the caller to run once the store confirms the removal.
-A confirmed removal re-reads the log through the view model's `readLog()`, so the entry
-stops showing without the viewer tapping Refresh; the re-read happens ONLY in that
-continuation, because the store answers asynchronously and a re-read asked for beside the
-removal would race it and could still list the entry. With no action there is no control).
+A confirmed removal drops that entry from what is drawn through the view model's
+`dropEntry(logId)` — the lines are already in hand, so the entry stops showing WITHOUT the
+viewer tapping Refresh and without re-reading the store, which is what put the top of the
+list back on screen after every delete. With no action there is no control).
 Reads the log through the
 data.md `NotificationCommand.Read` contract and draws the group/line output per models.md's
 `notificationLogGroupsFor`/`notificationLogLinesFor`. Nothing testable beyond the lower
@@ -611,10 +697,16 @@ optional `deleteNotice`, now `(String, (removed: Boolean) -> Unit) -> Unit` (the
 rows pass the continuation as empty — that listing is followed live, so the store answering
 that a notice is gone needs nothing here): a row of one notice carries a
 `notification_delete` control. `SentNoticesTab` also takes `unresolvedProfileText: (String)
--> String` and passes it to the log as its `profileText`, so which of ui.components' two
-labels an unresolvable reference draws is the caller's decision, keyed on the live view
-(app.md). The sent tab still passes `rawIdsAllowed = false` — a person reading the notices
-they caused is not reading database keys.
+-> String`, `userController` and `savedUsers`, and passes the log a `profileText` that
+resolves a reference against the saved users — naming the profile when one is found —
+handing only a reference no saved profile answers for, to `unresolvedProfileText`, so
+which label an unresolvable reference draws stays the caller's decision, keyed on the live
+view (app.md). The tab loads the saved users through `userController` when it opens and
+hands the log `savedUsers` to watch, so a name shows even when the users arrive after the
+log read; a listing that never looked them up drew the fallback for every reference — the
+reported missing recipient names. The sent tab passes `rawIdsAllowed = false` and
+`showOpens = false` — a person reading the notices they caused is neither reading database
+keys nor asking where their own notice opens on the other end.
 
 ### ui.map — the campsite map (main's WOW Factor)
 
@@ -685,7 +777,7 @@ profile renders through `ui/screens/ProfileScreen.kt` and the admin's screens ar
 ## Standing ui up in tests
 
 - Unit-test the PURE members ONLY: role maps (both spellings), `profileLabelOf`/
-  `unresolvableProfileLabel`, `tabsFor`, `groupLabel`, `settingsGroupsFor`, `profileRowsFor`
+  `unresolvableProfileLabel`/`anonymousProfileLabel`, `tabsFor`, `groupLabel`, `settingsGroupsFor`, `profileRowsFor`
   + `profileRowText`, `starsFor`, `ratingSummary`, `lotteryStatusText`, `lotteryButtonText`,
   `fromPickerMillis`, `toCardData`/`toCardList`/`toDetails`, and the two ViewModel state
   machines (`NotificationViewModel` here, its pattern documented in viewModels.md + controller.md).

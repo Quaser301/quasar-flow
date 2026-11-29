@@ -6,6 +6,8 @@ import com.example.campbnb.controller.MessageNotificationAdapter
 import com.example.campbnb.controller.NotificationController
 import com.example.campbnb.controller.UserController
 import com.example.campbnb.data.CampsiteRepository
+import com.example.campbnb.data.CampsiteRemovalRepository
+import com.example.campbnb.data.LotteryRepository
 import com.example.campbnb.data.NotificationPreferencesService
 import com.example.campbnb.data.AppSettingsService
 import com.example.campbnb.data.FileDownloadWriter
@@ -86,6 +88,9 @@ interface Dependencies {
     /** Shared service for campsite availability. */
     val availability: Availability
 
+    /** Shared boundary for lottery data. */
+    val lotteryRepository: LotteryRepository
+
     /** Shared lottery behavior used by reservation workflows. */
     val lotteryController: LotteryController
 
@@ -97,6 +102,13 @@ interface Dependencies {
 
     /** Shared boundary for campsite data. */
     val campsiteRepository: CampsiteRepository
+
+    /**
+     * Shared boundary for the clean-up that follows an admin deleting a campsite: the
+     * reservations it cancels and the lotteries it drops or updates. One provider so a
+     * deletion reaches the same storage the rest of the app reads.
+     */
+    val campsiteRemovalRepository: CampsiteRemovalRepository
 
     /** Shared notification behavior service. */
     val notificationController: NotificationController

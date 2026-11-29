@@ -9,6 +9,7 @@ import com.example.campbnb.controller.MessageNotificationAdapter
 import com.example.campbnb.controller.NotificationController
 import com.example.campbnb.controller.UserController
 import com.example.campbnb.data.CampsiteRepository
+import com.example.campbnb.data.CampsiteRemovalRepository
 import com.example.campbnb.data.FirestoreMessageRepository
 import com.example.campbnb.data.FirestoreNotificationRepository
 import com.example.campbnb.data.LotteryRepository
@@ -93,10 +94,17 @@ object AppContainer: Dependencies {
         Availability(Database.Campsites.readEngine())
     }
 
+    /**
+     * Creates the lottery repository once, when first needed.
+     */
+    override val lotteryRepository: LotteryRepository by lazy {
+        LotteryRepository()
+    }
+
     override val lotteryController: LotteryController by lazy {
         LotteryController(
             LotteryModel(),
-            LotteryRepository(),
+            lotteryRepository,
             Database.Lotteries.readEngine(),
             notificationController
         ) { System.currentTimeMillis() }
@@ -123,6 +131,15 @@ object AppContainer: Dependencies {
     }
 
     /**
+     * Creates the removal boundary once, when first needed. It wraps the existing
+     * reservation and lottery services rather than holding its own, so an admin's
+     * deletion reaches the same storage the rest of the app reads.
+     */
+    override val campsiteRemovalRepository: CampsiteRemovalRepository by lazy {
+        CampsiteRemovalRepository()
+    }
+
+    /**
      * Creates the notification controller once, when first needed.
      * The UserController is the opt-out check: users who turned notifications off still get the
      * in-app record but no banner (US 01.10.01).
@@ -146,8 +163,9 @@ object AppContainer: Dependencies {
             userController,
             userRepository,
             campsiteRepository,
-            LotteryRepository(),
-            notificationController
+            lotteryRepository,
+            notificationController,
+            campsiteRemovalRepository
         )
     }
 
@@ -228,7 +246,7 @@ object AppContainer: Dependencies {
         deviceID = DeviceId.get(context)
         currentUserId = deviceID
         // Notification settings are seeded here so the entrant's saved toggles are
-        // alive before the Settings screen first reads them.
+        // alive before the Profile view first reads them.
         notificationPreferencesService.loadNotificationSettings(
             deviceID,
             { enabled -> entrantSettings.applyLoadedNotificationSettings(enabled) },

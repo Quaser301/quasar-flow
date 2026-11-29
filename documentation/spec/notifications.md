@@ -72,14 +72,17 @@ with `models.md` rules; the route depends ONLY on `type` plus one id field):
 `screenFor` is the SAME decision against the SAME fields, as the typed `Screen`
 route instead of the text (a `when` with the identical arms): the in-app
 destination a tapped notice opens — `Screen.BookingEntry(<lotteryId>)`,
-`Screen.NotifReservations`, `Screen.ChatReservationEntry(<reservationId>)`,
-falling back to `Screen.Notifications` / `Screen.Messages`. Every in-app notice
+`Screen.Reservations`, `Screen.ChatReservationEntry(<reservationId>)`,
+falling back to `Screen.Notifications` / `Screen.Messages`. A reservation-type
+notice names the reservations view itself: there is no separate bridge frame for
+it, so the tap is one move on the navigation the tap belongs to and the back
+press that undoes it is one press. Every in-app notice
 tap navigates by this (the notices tab hands it to its caller's typed callback,
 `app.md`), so the compiler — not the runtime — checks every notice's destination
 against the sealed screen vocabulary.
 
 `screenFromIntentText` is the inverse of `routeFor`: it reads one of those texts
-back as the screen to open (`"reservations"` → `Screen.NotifReservations`,
+back as the screen to open (`"reservations"` → `Screen.Reservations`,
 `"booking/x"` → `Screen.BookingEntry("x")`, `"chat/x"` → `Screen.ChatReservationEntry("x")`,
 and the two name-only texts → their screens), or null when the text names no known
 route — nothing is opened for such text. The texts are ONLY the format of the

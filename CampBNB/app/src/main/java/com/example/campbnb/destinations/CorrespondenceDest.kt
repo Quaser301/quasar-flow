@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import com.example.campbnb.Screen
 import com.example.campbnb.controller.MessageController
 import com.example.campbnb.controller.NotificationController
+import com.example.campbnb.controller.UserController
 import com.example.campbnb.data.NotificationRepository
+import com.example.campbnb.models.UserModel
 import com.example.campbnb.tabs.MessagesTab
 import com.example.campbnb.tabs.ReceivedNoticesTab
 import com.example.campbnb.tabs.SentNoticesTab
@@ -34,6 +36,13 @@ import com.example.campbnb.ui.inbox.CorrespondenceTabs
  *     what a failed removal says.
  * @param unresolvedProfileText How a profile reference the sent listing cannot look up is
  *     drawn. Only a viewer whose view may read raw database keys gets the key.
+ * @param userController Where the saved users the sent listing looks references up against
+ *     are loaded, and @param savedUsers that model. Only the owner's sent listing needs
+ *     them: the references it holds name people, and a listing that never looks them up
+ *     draws the fallback for every one.
+ * @param openChatHere Opens a chat in the messages tab, when the caller can open one
+ *     rather than navigate to it; null closes it.
+ * @param chatOpenFor Reads which chat the messages tab currently has open.
  */
 @Composable
 fun CorrespondenceDestination(
@@ -50,6 +59,11 @@ fun CorrespondenceDestination(
     onNavToNotif: (screen: Screen) -> Unit,
     deleteNotice: (String, (removed: Boolean) -> Unit) -> Unit = { _, _ -> },
     unresolvedProfileText: (String) -> String = unresolvableProfileLabel,
+    // The saved users the owner's sent listing looks its references up against, and the
+    // way they are loaded. Only that listing needs them, and only the caller can load
+    // them: the names it draws are the point of the listing.
+    userController: UserController,
+    savedUsers: UserModel,
     // Only the home-bar mount passes this: under the bar a chat is not a place to
     // navigate to, it is a thing the messages tab opens. A pushed bridge frame draws the
     // same tab again, so the back press that clears it looks like nothing happened — the
@@ -79,7 +93,7 @@ fun CorrespondenceDestination(
             ),
             openTab = openTab,
             notificationsTabContent = {
-                SentNoticesTab(userId, repo, deleteNotice, unresolvedProfileText)
+                SentNoticesTab(userId, repo, deleteNotice, unresolvedProfileText, userController, savedUsers)
             },
             receivedTabContent = {
                 ReceivedNoticesTab(

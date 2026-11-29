@@ -40,6 +40,8 @@ import com.example.campbnb.models.LotteryModel
  * @param viewerId The viewer the invitation is judged against: the panel appears only while
  *     this viewer is invited and has not joined.
  * @param notificationController Used to mark the tapped invitation read.
+ * @param lotteryRepository The shared lottery boundary the invitation controller reads
+ *     through; the panel never builds its own.
  * @param navToLotteryMon Runs on Accept: the caller owns opening the owner lottery list.
  * @param navToReservations Runs when nothing is pending for the viewer: the caller owns
  *     opening the reservations screen.
@@ -53,6 +55,7 @@ fun InvitationDestination(
     viewerId: String,
 
     notificationController: NotificationController,
+    lotteryRepository: LotteryRepository,
 
     navToLotteryMon: () -> Unit,
     navToReservations: () -> Unit,
@@ -83,7 +86,7 @@ fun InvitationDestination(
     val invited = invitedLottery
     if (invited != null && viewerId in invited.invitedOwnerIds && viewerId !in invited.joinedOwnerIds) {
         val invitationModel = remember { LotteryModel() }
-        val invitationRepository = remember { LotteryRepository() }
+        val invitationRepository = lotteryRepository
         val invitationController = remember {
             LotteryController(
                 invitationModel,

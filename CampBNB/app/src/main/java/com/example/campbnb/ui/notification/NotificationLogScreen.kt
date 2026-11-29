@@ -76,10 +76,14 @@ import com.example.campbnb.ui.theme.AdminInteractionColor
  * @param rawIdsAllowed Whether this viewer may read the raw database key an entry is looked
  *     up by. Only the admin's own debug view may; a viewer listing their own correspondence
  *     gets bars that end at where the notice opens.
+ * @param showOpens Whether this viewer may see where a notice opens. Only the admin's own
+ *     debug view names that: an owner listing the notices they sent has no use for where
+ *     their own notice opens on the other end, so their bars end at the notice's time.
  * @param deleteNotice Asked with the database key of the entry a bar names, when this viewer
  *     may remove their own notices, and with what to run once the store confirms the removal.
- *     A confirmed removal re-reads the log, so the entry stops showing without the viewer
- *     tapping Refresh. Passing nothing leaves the entries without a delete control.
+ *     A confirmed removal drops the entry from what is drawn, so the entry stops showing
+ *     without the viewer tapping Refresh. Passing nothing leaves the entries without a
+ *     delete control.
  */
 @Composable
 fun NotificationLogScreen(
@@ -91,6 +95,8 @@ fun NotificationLogScreen(
     // Only the admin's own debug view may read the raw database keys an entry is looked
     // up by; a viewer listing their own correspondence may not.
     rawIdsAllowed: Boolean = true,
+    // Nor may it see where a notice they sent opens on the other end.
+    showOpens: Boolean = true,
     // Asked with the database key of the entry a bar names, when this viewer may remove
     // their own notices. The action reports back whether the store confirmed the removal.
     deleteNotice: ((String, (removed: Boolean) -> Unit) -> Unit)? = null,
@@ -99,6 +105,7 @@ fun NotificationLogScreen(
         NotificationLogViewModel(
             source = notificationSource,
             showDbIds = rawIdsAllowed,
+            showOpens = showOpens,
             profileLabel = profileText
         )
     }
@@ -212,13 +219,16 @@ private fun NotificationLogLineDisplay(
                     onClick = {
                         val entryId = display.entryIdFor(line.logId)
                         if (entryId.isNotEmpty()) {
-                            // The store answers asynchronously, so the log is read again
-                            // only in the continuation the removal answers with: a re-read
-                            // asked for here would race the removal and could still list
-                            // the entry that was just taken away.
+                            // The store answers asynchronously, so the entry is taken out of
+                            // what is drawn only in the continuation the removal answers
+                            // with: a change asked for here would race the removal and
+                            // could still show the entry that was just taken away. The
+                            // entry is dropped from what this view holds rather than the
+                            // log being read again — a re-read rebuilds the whole list and
+                            // restarts it at its top, which is what the device reported.
                             remove(entryId) { removed ->
                                 if (removed) {
-                                    display.readLog()
+                                    display.dropEntry(line.logId)
                                 }
                             }
                         }

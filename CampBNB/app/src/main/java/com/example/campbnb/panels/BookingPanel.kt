@@ -11,6 +11,10 @@ import com.example.campbnb.models.WaitingListEntry
 /**
  * Connects the entrant's Bookings screen to the data layer.
  *
+ * NOT MOUNTED: nothing in the running app calls this panel — the Bookings screen is
+ * loaded by the correspondence graph. It is kept from main and recorded as dead in
+ * ui.md/app.md, so a reader who lands here is reading a window that never runs.
+ *
  * Pending:
  * - Waiting for a lottery draw
  * - Won a lottery and waiting for the entrant's response

@@ -151,7 +151,11 @@ class BookedDate(campsiteId, reservationId: String = "") : Identifiable()
 
 ```kotlin
 object DateUtils {
-    fun today(): String                    // device timezone, "yyyy-MM-dd"
+    fun today(): String                                      // device timezone, "yyyy-MM-dd"
+    fun isoTextUtc(epochMillis: Long): String                // "yyyy-MM-dd" on the UTC basis
+    fun utcDateFormatter(): java.text.SimpleDateFormat       // fresh UTC-basis formatter, NOT lenient
+    fun logTimeText(epochMillis: Long): String               // "yyyy-MM-dd HH:mm", device timezone
+    fun utcDayStartMillis(isoDate: String): Long             // first millis of that UTC day
     fun datesBetween(start: String, end: String): List<String>  // INCLUSIVE both ends, in order
     fun utcDate(utcMillis: Long): String   // the calendar day a UTC-midnight stamp stands for
     fun dateOf(millis: Long): String       // the calendar day a stamp falls on, DEVICE basis
@@ -162,6 +166,14 @@ object DateUtils {
 ```
 - `end` before `start` → empty list. A malformed date string throws
   `java.text.ParseException` (callers decide — `Availability` routes it to its failure).
+- `utcDayStartMillis` throws `IllegalArgumentException("Invalid date: $isoDate")` when the
+  string will not parse — the word the reservation rules ask their callers with.
+- Two bases, deliberately apart: `today()` and `datesBetween` work in the DEVICE timezone;
+  the `utc*` members are pinned to UTC — the basis the date pickers keep their boundaries
+  on and the reservation rules parse stored dates against. `logTimeText` is on the DEVICE
+  basis like `today()`: it is the stamp a notification log line writes beside a saved notice,
+  and a reader holding the device reads their own clock there. It exists so that format is
+  named ONCE — the log line no longer builds its own `SimpleDateFormat`.
 - Every date the app stores/compares is an ISO `yyyy-MM-dd` string; string comparison is
   the intended order relation everywhere.
 - The two bases are the whole point of the two members: the date pickers hand UTC-midnight
@@ -515,7 +527,7 @@ sealed interface NotificationIntent {
                             val winnerIds: List<String>, val loserIds: List<String>)
     data class LotteryInvited(val lottery: Lottery)
     data class CampsitePolicyRemoved(val campsite: Campsite, val reason: PolicyReason, val actorUserId: String)
-    data class CampsiteTagRemoved(val campsite: Campsite, val tag: String,
+    data class CampsiteAttributeRemoved(val campsite: Campsite, val attribute: String,
                                   val reason: PolicyReason, val actorUserId: String)
 }
 ```
@@ -570,7 +582,8 @@ data class NotificationLogLine(lineKey, logId, text: String, style: LogLineStyle
 fun notificationLogKeyOf(notification: Notification): String
 fun notificationLogGroupsFor(notifications: List<Notification>): List<NotificationLogGroup>
 fun notificationLogLinesFor(logs, openLogIds: Set<String>,
-    showDbIds: Boolean = true, profileLabel: (String) -> String): List<NotificationLogLine>
+    showDbIds: Boolean = true, showOpens: Boolean = true,
+    profileLabel: (String) -> String): List<NotificationLogLine>
 ```
 - Group key joins the broadcast-describing fields, NOT the per-receiver ones:
   `"<senderId>_<type.name>_<title>_<message>_<lotteryId>_<reservationId>_<campsiteName>"`.
@@ -583,7 +596,7 @@ fun notificationLogLinesFor(logs, openLogIds: Set<String>,
   looks the entry up in the collection by (records of one broadcast differ only per
   receiver, so any of their keys resolves to the same raw field values).
   Entry order = input order (the CALLER sorts newest-first; this function does not sort).
-- `summaryLineOf` (collapsed bar text): `"sent by <senderId resolved through the caller's profileLabel; an empty senderId draws \"the system\">  -  <n> recipient(s)  -  <sentAtLabel>  -  opens <entry campsiteName when it is non-blank, ELSE the routeText>  -  DB ID <notificationId>"` — two spaces around the `-` separators. The bar NAMES both ends: the sender is resolved like every other reference, and the place a notice opens is drawn from the record's OWN copied name (generators copy the campsite name, falling back to the literal `"the campsite"`), so no route reference leaks; records that copied no name keep their plain section route, which carries no reference either. The `DB ID` segment is raw on purpose and appears ONLY while `showDbIds` is true: it is the Notification UUID an admin looks the entry up in the database by to read raw field values, and a viewer who is not reading raw fields gets a bar that ends where the notice opens. `showDbIds` sits BEFORE `profileLabel` in the parameter list so a caller that hands the resolver as a trailing lambda keeps working.
+- `summaryLineOf` (collapsed bar text): `"sent by <senderId resolved through the caller's profileLabel; an empty senderId draws \"the system\">  -  <n> recipient(s)  -  <sentAtLabel>  -  opens <entry campsiteName when it is non-blank, ELSE the routeText>  -  DB ID <notificationId>"` — two spaces around the `-` separators. The bar NAMES both ends: the sender is resolved like every other reference, and the place a notice opens is drawn from the record's OWN copied name (generators copy the campsite name, falling back to the literal `"the campsite"`), so no route reference leaks; records that copied no name keep their plain section route, which carries no reference either. The `opens …` and `DB ID …` segments are the admin's debug view's and appear ONLY while `showOpens`/`showDbIds` are true: the `opens` half names where a notice the viewer SENT opens on the other end, which is not something a viewer listing their own correspondence has a use for, and the `DB ID` is the Notification UUID an admin looks the entry up in the database by to read raw field values. A viewer who may see neither gets a bar that ends at the notice's own time. `showDbIds` and `showOpens` sit BEFORE `profileLabel` in the parameter list so a caller that hands the resolver as a trailing lambda keeps working.
 - `notificationLogLinesFor`: a CLOSED entry yields only its bar (`"<summary> - tap to open"`,
   style DROPDOWN, key = logId); an OPEN one yields bar (`"... - open"`) then one line per
   receiver (`profileLabel(receiver)`, key `"<logId>#receiver#<receiver>"`, style RECIPIENT),

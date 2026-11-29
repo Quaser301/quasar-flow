@@ -29,14 +29,20 @@ Written against branch `wyatt-us-01.05.02` (tip `03519ac` plus working tree), 20
 waiting), `onPendingRouteHandled: () -> Unit` (clears the pending screen once the graph
 opens it), `var currentUserId: String`, `currentUserIsOwner: Boolean`,
 `notificationRepository`, `userRepository`, `reservationRepository`, `messageRepository`,
-`campsiteRepository`, `notificationController`, `adminController`, `messageController`,
+`campsiteRepository`, `campsiteRemovalRepository`, `lotteryRepository`, `notificationController`, `adminController`, `messageController`,
 `userController`, `messageNotificationAdapter`, `appViewSettings: AppViewSettingController`,
 `entrantSettings: EntrantSettingsController`, `ownerSettings: OwnerSettingsController`,
 `notificationPreferencesService`, `appSettingsService`, `fileDownloadWriter: FileDownloadWriter`.
 Main's US 02.08.02 added three more to this seam — `availability: Availability`,
 `lotteryController: LotteryController`, `reservationController: ReservationController` — because
 the bookings and reservations views now read bookings through the controllers rather than
-reaching the repositories themselves (see the BOOKINGS and RESERVATIONS mounts below). The
+reaching the repositories themselves (see the BOOKINGS and RESERVATIONS mounts below). This
+branch added two more to the same seam — `lotteryRepository: LotteryRepository` and
+`campsiteRemovalRepository: CampsiteRemovalRepository` — because the
+lottery graphs and the invitation panel were each building their own copy of the first
+boundary and the admin controller was defaulting its own copy of the second;
+the seam's own contract ("receive or read the supplied value instead of creating their own
+copy") is what they now follow. The
 session values the app itself owns (`cameraRefused`, `homeTab`, `openChatReservationId`,
 `openChatHere`) are specified in the passages that use them, not here.
 
@@ -65,7 +71,13 @@ file's ctor exactly — these calls are the authoritative seam record):
 - `availability = Availability(Database.Campsites.readEngine())` — main's US 02.08.02 made the
   open-date half a shared service rather than something a screen builds, because the booking flow
   needs it alongside the lottery.
-- `lotteryController = LotteryController(LotteryModel(), LotteryRepository(),
+- `campsiteRemovalRepository = CampsiteRemovalRepository()` — the clean-up boundary ONCE here
+  (data.md); it wraps the existing reservation and lottery engines rather than holding its own,
+  so an admin's whole-record deletion reaches the same storage the rest of the app reads.
+- `lotteryRepository = LotteryRepository()` — the boundary ONCE here; the lottery controller,
+  the admin controller, the lottery graphs and the invitation panel all receive it through
+  `Dependencies` (the seam's contract; the copies the graphs used to build are gone).
+- `lotteryController = LotteryController(LotteryModel(), lotteryRepository,
   Database.Lotteries.readEngine(), notificationController) { System.currentTimeMillis() }` —
   the trailing `{ … }` is the injected `clock` seam (models.md/controller.md), so a test can pin
   time while the app reads the wall clock.
@@ -76,7 +88,11 @@ file's ctor exactly — these calls are the authoritative seam record):
 - `notificationController = NotificationController(notificationRepository, userController)` —
   the UserController IS the opt-out check (US 01.10.01: users who turned notifications
   off still get the in-app record but no banner).
-- `adminController = AdminController(campsiteRepository, notificationController)`.
+- `adminController = AdminController(userController, userRepository, campsiteRepository,
+  lotteryRepository, notificationController, campsiteRemovalRepository)` — the removal
+  boundary is now the seam's own member (`campsiteRemovalRepository = CampsiteRemovalRepository()`
+  built ONCE here, like every other boundary); `AdminController` no longer defaults one, so
+  nothing outside the seam can quietly open its own copy.
 - `messageController = MessageController(repo = messageRepository, reservationRepository =
   reservationRepository, notifier = messageNotificationAdapter, campsiteNameLookup = …)` —
   the lookup lambda: blank campsite id → `onName("")`; else
@@ -204,9 +220,7 @@ plus the Home bottom-bar tab routes as data objects: `Explore`, `Messages`, `Boo
 `Inbox`, `Profile`, `MyCampsites`, `Reports`, `Flagged`, `AdminProfileView`,
 `AdminNotificationView`, `AdminImages` (the admin's browser of every uploaded picture, US 03.06.01),
 plus the notices/bridge entry routes: `Notifications` (the
-notices view itself), `NotifReservations` (the invisible bridge a tapped reservation-type
-notice names — the typed twin of notifications.md's `"reservations"` text),
-`BookingEntry(lotteryID)` (the bridge tapped WIN/INVITE notices name),
+notices view itself), `BookingEntry(lotteryID)` (the bridge tapped WIN/INVITE notices name),
 `ChatReservationEntry(reservationID)` (the bridge a tapped MESSAGE notice names),
 `QrLinkRoute(campsiteID)` (what MainActivity queues when the phone's own camera opens a
 code's link — any code, none of them dead any more) — the graph below registers
@@ -287,13 +301,23 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   leaves the stack untouched, and the node frame sits BELOW the Start frame, so a back gesture
   from Home would re-enter the node and show Start again).
   **onNotFound** → `Screen.SignUp`.
-- SignUp: builds `User(deviceId = deps.deviceID, name, email, phone, roles = listOf(Role.ADMIN))`
-  via `Database.Users.writeEngine().save` (flagged in-source: sign-up currently grants
-  ADMIN; TODO marker) then navigates `Screen.Role`.
+- SignUp: `SignUpScreen(onSignUp)`; the graph's `onSignUp` creates the profile through
+  controller.md's `register(deviceID, name, email, phone)` — NO roles yet — and opens
+  `Screen.Role` ONLY inside the continuation that save answers. The role screen records the
+  role ON the saved profile, so it has to wait for the save: opening it beside a save that
+  has not answered yet finds no signed-in user at all, and that is the sign-up that granted
+  no role — not even the free ones. The profile IS the signed-in user the moment the save
+  answers, so the picker opens after that. (The old inline `User(... roles = listOf(Role.ADMIN))`
+  write and its TODO flag are gone: the profile starts with no roles and the role screen
+  grants one, so every role check in the app reads the saved profile, not the app view.)
 - Role: `RoleSelectScreen(onRoleSelected)` maps `UserRole→AppView` INLINE (ADMIN→AdminView,
-  OWNER→OwnerView, CAMPER→EntrantView — same as ui.md's `toAppView`), sets the view,
-  navigates `Home(role)` through `goHomeAfterSignIn`, popping the sign-in node inclusive (same
-  eviction as above).
+  OWNER→OwnerView, CAMPER→EntrantView — same as ui.md's `toAppView`), then records the named
+  role on the profile through controller.md's `chooseRole` (the owner's own sent notices and
+  an admin's abilities follow the profile and not only the app view), and the view switch
+  and `navToHomePage(role)` run INSIDE that save's continuation — Home's first tab draw
+  reads a profile that already carries the role (on a failed save the view still switches,
+  as before). Home opens through `goHomeAfterSignIn`, popping the sign-in node inclusive
+  (same eviction as above).
 - Home (`Screen.Home(role)`): `entry.toRoute<Screen.Home>()` for the role; then
   `HomeScreen(role = role, appViewSettings = deps.appViewSettings.toAppViewSetting(),
   initialTab = deps.homeTab, homeNavController = homeNav)` with `homeNav =
@@ -307,7 +331,12 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   `MiscGraph`, `DebugGraph` (not `startupGraph`/`LotteryGraph`: no bottom-bar tab names
   sign-in or lottery screens) — with the same parameters the app mount above passes (the
   root's `toast`, repos, controllers, models), so every tab's content is the same graph
-  the app mount registers and the same shared components behind it. Only callback OWNERSHIP
+  the app mount registers and the same shared components behind it. The wiring is spelled
+  ONCE per graph in a local `NavGraphBuilder` mount helper at the app root (`mountExploreOn`,
+  `mountCampsiteOn`, `mountCorrespondenceOn`, `mountReservationOn`, `mountMiscOn`,
+  `mountDebugViews`) and asked for the stack its back controls move on — the app `nav` at
+  the app host, `homeNav` at the bar; `mountCorrespondenceOn` additionally takes the chat
+  pair, which only the bar host passes. Only callback OWNERSHIP
   differs between the two mounts: in this HOME mount the graphs' back controls run on
   `homeNav` (a tab's Back pops the tab's own frame on the bar's graph and lands the bar
   where it was — Explore stays under every other tab), while outward jumps — details
@@ -386,15 +415,18 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
     The load, in order: `reservationRepo.getForEntrant(entrantId = userId, …)` splits the viewer's
     reservations — `PENDING` and `ACTIVE` → CONFIRMED cards (`status = "Confirmed"`), `PAST` → PAST
     cards (`status = "Past"`); both take `id`/`lotteryEntryId` = the reservation's `lotteryEntryId`,
-    its `campsiteId`, `campsiteNames = listOf(name)` for that one campsite (falling back to
-    `"Campsite"`), and its `startDate`/`endDate`/`guests`. Then a nested `campsiteRepo.getAll` and
+    its `campsiteId`, `campsiteNames = listOf(name)` for that one campsite — the name read
+    through ui.components' `campsiteLabelOf`, so an unread reference draws `"unknown campsite"`
+    and a nameless record `"(no name)"`, and its `startDate`/`endDate`/`guests`. Then a nested `campsiteRepo.getAll` and
     `lotteryRepo.getAllLotteries` (kept as `lotteriesForBookings`) and `getEntriesByUser(userId)`
     build the PENDING half: only entries in `WAITING_FOR_DRAW`, `WON_AWAITING_RESPONSE` or
     `ACCEPTED` are considered, and each contributes at most one card — `id`/`lotteryEntryId` = the
     ENTRY's id, `lotteryId` = the entry's, `campsiteId` = the lottery's FIRST campsite id,
-    `campsiteNames` = the names of ALL the lottery's campsites (again falling back to
-    `"Campsite"`), `status` read off the entry (`"Waiting for draw"` / `"Won — response needed"` /
-    `"Select dates"`), `canSelectDates` true ONLY for `ACCEPTED`, `maxBookingDays` = the lottery's.
+    `campsiteNames` = the names of ALL the lottery's campsites (each read through
+    ui.components' `campsiteLabelOf`, so no card ever draws a raw key or an empty name),
+    `status` = ui.components' `describeLotteryEntryStatus` of the entry — the three states
+    listed above are the only ones that get a card at all —, `canSelectDates` true ONLY for
+    `ACCEPTED`, `maxBookingDays` = the lottery's.
     An ACCEPTED entry whose reservation ALREADY exists contributes nothing (a nested
     `getByLotteryEntry` answers that; its failure Toasts `"Could not check an existing reservation:
     <msg>"` and drops the card) — an accepted win stays in Pending only until a booking exists.
@@ -452,6 +484,7 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   - RESERVATIONS→`ReservationGraph`'s start node hosts the view itself:
     `ReservationsPanel(userID = deps.deviceID, campsiteRepo, reservationRepo,
     reservationController, notificationPreferences, currentUserId, fileDownloadWriter,
+    userController = deps.userController, savedUsers = deps.userModel,
     goBack = onNavBack)` —
     pressing the tab lands in the view itself, no second button asking again; the panel's
     back is that mount's `onNavBack` = `homeNav.navigateUp()` (pops the tab's own frame;
@@ -486,7 +519,7 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
     unreachable.
   (Screens with no entry at the mount that registers them — the APP mount's tab nodes
   (`Screen.Explore`, `Screen.MyCampsites`, Messages/Inbox/Bookings) and the HOME mount's
-  bridge nodes (`NotifReservations`, `BookingEntry`, `ChatReservationEntry`,
+  bridge nodes (`BookingEntry`, `ChatReservationEntry`,
   `QrLinkRoute`), its `Settings`, and its `DebugGraph` copies — stay
   registered where nothing navigates. These are NOT dead windows as in the earlier
   half-finished restructure: the SAME graph is live at the mount whose callbacks point
@@ -504,40 +537,45 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   (`deps.appViewSettings.viewSetting.collectAsStateWithLifecycle()` → `roleFor(…)`) — not
   the role captured in the route. Loads `getAll` then (found) `getAllRatings` filtered to
   the id; average `0.0` when none; details built as `CampsiteDetails(...)` with
-  `tags = (campsite.tags + campsite.campAmenities).distinct()`; error strings exact:
+  `tags = campsite.tags` and `amenities = campsite.campAmenities` — the two halves of the
+  record stay SEPARATE so the page draws them as two chip sections and an admin can take
+  either one out; error strings exact:
   `"Campsite could not be found."`, `"Could not load campsite: …"`, `"Could not load
   campsite ratings: …"`. Once `campsiteModel.ratingCount(id) > 0`, re-show with the MODEL's
   average/count (`.copy`), so stars update right after rating. Policy actions act on the
   SAVED record (`policyCampsite`), never the drawn one: `onDeleteSite`→
-  `deps.adminController.removeCampsite(target, reason, deps.currentUserId)` Toast
-  `"Removed the site and told its owner."`/`"Could not remove the site."`; `onRemoveTag`→
-  `removeTag(target, tag, reason, …)` Toast `"Removed the tag and told the site's owner."`/`"Could not remove the tag."`
-  (controller.md owns the record-building rules). A tag removal RELOADS the page: the node's
-  listing read is one step (`reloadListing()`) that the node runs when the page opens AND again
-  after a successful `removeTag`, so the page re-reads the SAVED record and the tag that was
-  taken out is gone from the drawn chips — the page drew its tags when it opened, and the
-  removal edited the record, not that copy. The reload re-runs the same `getAll` + ratings
-  read, so a failed reload keeps the last good view and its own error strings. That same read
-fills the node's `mapPins` with `campsitesToMapPins(allCampsites)` (main's WOW Factor) and the
-node hands the screen those pins, so the details page's map shows every place the listing can
-place a pin on — the page answers whether the campsite it is drawing HAS a pin (`models.md`
-`hasPin`) rather than inventing one. The picture
+  `deps.adminController.deleteCampsite(route.campsiteId, reason)` — the whole-record
+  deletion that cascades through `deps.campsiteRemovalRepository` (controller.md's rules
+  own what it cancels and updates); Toast `"Site Removed"` on success and the message the
+  controller answers with on failure. The older `removeCampsite` spelling in these notes was
+  the DOCUMENTATION being stale: the cascade delete IS the correct action here, and
+  `AdminController` now takes its `CampsiteRemovalRepository` from the seam
+  (`deps.campsiteRemovalRepository`, `AppContainer` builds it once) rather than defaulting
+  one of its own. `onRemoveAttribute`→
+  `removeAttribute(target, attribute, reason, …)` Toast `"Removed the attribute and told
+  the site's owner."`/`"Could not remove the attribute."`
+  (controller.md owns the record-building rules). An attribute removal RELOADS the page: the
+  node's listing read is one step (`reloadListing()`) that the node runs when the page opens
+  AND again after a successful `removeAttribute`, so the page re-reads the SAVED record and
+  the attribute that was taken out is gone from the drawn chips — the page drew its words
+  when it opened, and the removal edited the record, not that copy. The reload re-runs the
+  same `getAll` + ratings read, so a failed reload keeps the last good view and its own error
+  strings. That same read fills the node's `mapPins` with `campsitesToMapPins(allCampsites)`
+  and the node hands the screen those pins, so the details page's map shows every place the
+  listing can place a pin on — the page answers whether the campsite it is drawing HAS a pin
+  (`models.md` `hasPin`) rather than inventing one. The picture
   (US 03.03.01): the header's picture is clickable ONLY for an admin viewing a campsite that
   HAS one (`role == UserRole.ADMIN && campsite.imageUrl` not blank — otherwise the callback is
   `null` and the picture is inert); tapping it opens the shared `AdminImageRemoval` panel
   (ui.md), whose confirm calls `onRemoveImage(reason)` — the node runs
   `admin.removeImage(ImageKind.CAMPSITE, route.campsiteId, reason)`, toasts the message the
   controller answers with, and on success redraws the page with `imageUrl = ""` (the record
-  itself is cleared by the controller; the page only drops its own copy). DIVERGENCE, left as the owner's call rather
-  than silently changed: the live `onDeleteSite` calls `adminController.deleteCampsite(campsiteId, reason)`
-  — the whole-record deletion that cascades through `CampsiteRemovalRepository` (controller.md
-  documents BOTH `removeCampsite` as the policy action and `deleteCampsite` as the whole-record
-  deletion; only the second is wired here). The tag picker no longer guesses from the drawn
-  list: the graph passes `removableTags = policyCampsite?.tags ?: emptyList()` (the SAVED
-  record's own tags — what `removeTag` edits), and the screen's Remove Tag menu offers
-  exactly those, so an amenity the page shows beside them can no longer be picked and
-  answer the failure toast (the page's display fold stays; the menu and the removal now
-  agree). The action area is one hamburger per role (feature 2):
+  itself is cleared by the controller; the page only drops its own copy). The picker no
+  longer guesses from the drawn list: the graph passes
+  `removableAttributes = (policyCampsite?.tags ?: emptyList()) + (policyCampsite?.campAmenities
+  ?: emptyList())` (BOTH halves of the SAVED record — choosing a tag takes it out of the
+  listing's tags and choosing an amenity takes it out of its amenities), and the screen's
+  Delete Attribute menu offers exactly those. The action area is one hamburger per role (feature 2):
   the CAMPER's whole "Lottery" action Column exists ONLY while the campsite has a lottery
   active for the signed-in camper — the graph passes `lotteryButtonEnabled =
   detailsLotteryModel.entrantLottery != null` and the ui half gates the ENTIRE Column on it,
@@ -599,7 +637,7 @@ place a pin on — the page answers whether the campsite it is drawing HAS a pin
   by the My Campsites tab's link, and by the camper's tab) hosts the `ReservationsPanel`
   (panels/) DIRECTLY: `ReservationsPanel(userId = deps.deviceID, campsiteRepo, reservationRepo,
   reservationController = deps.reservationController, notificationPreferencesService = deps.notificationPreferencesService, currentUserID = deps.currentUserId,
-  fileDownloadWriter, goBack = onNavBack)`. A user OWNING ANY of the sites (decided
+  fileDownloadWriter, userController = deps.userController, savedUsers = deps.userModel, goBack = onNavBack)`. A user OWNING ANY of the sites (decided
   by the loaded sites: `allCampsites.any { it.ownerId == userId }`, NOT the owner-role
   flag — a plain owner whose profile lacks the flag still auto-populates their sites in the
   top screen, which the role-flag gate had regressed) browses THEIR OWN sites
@@ -613,8 +651,14 @@ place a pin on — the page answers whether the campsite it is drawing HAS a pin
   while the viewer is an owner AND the PENDING filter is selected (the screen's own rule, ui.md), and
   it calls `reservationController.rejectReservation(reservationId = reservation.lotteryEntryId,
   requesterId = currentUserID, …)` — the id a reservation is keyed by IS its lottery-entry id. Toasts `"Could not load your reservations: …"` / `"Could not load campsites: …"` /
-  `"Could not load reservations: …"`. Hands `ReservationScreen(... viewerIsOwner = that same
-  owner decision, csvPreferences = notificationPreferencesService,
+  `"Could not load reservations: …"`. The cards name the people who booked, so the panel
+  loads the saved users when the view opens (`userController.loadAllUsers()`, the same read
+  the owner's sent listing makes) and hands `entrantNameOf = { reference -> profileLabelOf(reference,
+  savedUsers.allUsers) }` for a reference a saved profile answers for and ui.md's
+  `anonymousProfileLabel` for one it does not — an owner reading a pending stay is not the
+  admin's debug view, so the key behind an unresolved reference is never drawn. Hands
+  `ReservationScreen(... viewerIsOwner = that same
+  owner decision, entrantNameOf = that resolver, csvPreferences = notificationPreferencesService,
   currentUserId = currentUserID, fileDownloadWriter …)` (CSV download ↔ controller.md's `generateReceiptCsv`).
 - NO `Settings` node: the member, the mount and the `SettingsScreen` composable were all
   removed once every setting was readable from the Profile view below (the owner asked for the
@@ -686,30 +730,22 @@ arrives during sign-in waits for the same reason. The screens it can queue, and 
   `Notifications` opens `CorrespondenceDestination(RECEIVED_TAB)` for an owner else
   `NOTIFICATIONS_TAB` (the owner's OWN sent notices live under Received — see tab wiring
   below), `Messages` opens `CorrespondenceDestination(MESSAGES_TAB)`.
-- `Screen.NotifReservations` (`CorrespondenceGraph`; a tapped record whose `screenFor`
-  resolves to it — LOSE, OWNER_NOTICE, CONFIRMATION, CANCELLATION, REJECTION): invisible
-  typed frame; its `LaunchedEffect` runs the graph's `popNoticeFrame()` — the bridge POPS
-  ITS OWN FRAME before any push, and the pop is asked of the SAME navigation the pending
-  frame was pushed onto (`navToNotif`'s), NOT of `onNavBack`. Under the home bar the WHOLE
-  notice path now runs on the bar's own navigation — `navToNotif`, `popNoticeFrame`,
-  `navToReservations` and `goToReservations` are all `homeNav` there — so the frame a tap
-  pushes, the pop that clears it and the reservations view it then opens sit on the same
-  stack the bar's back controls pop, and ONE back press returns the viewer to the tab they
-  tapped from. Splitting the path across the app's navigation is what left frames on a stack
-  the bar never popped — the reported back-button extra press, which the earlier fix of the
-  POP alone did not settle. `popNoticeFrame` defaults to `onNavBack` (the standalone mount's
-  `onNavBack` already IS the app nav). The one jump that cannot move is `navToLotteryMon`:
-  the lottery monitor is not a bottom bar tab, so the bar's graph does not register it and
-  that jump still goes on the app's navigation. A
-  frame left on the stack — even this invisible typed one — would otherwise keep it under
-  the reservations screen, and the first back press would land on it instead of the view
-  the notice was tapped from; naming the live Home frame with a typed `popUpTo` could
-  never work (Home is a parameterized route; the pop matched nothing, emptied the whole
-  stack and left the reservations view as the only entry — the reservations half of
-  reported regression 7). The self-pop keeps the old white-screen fix (no invisible frame
-  stays under the view), so the first back press goes to whatever the notification was
-  tapped from, under Home — then the graph's `navToReservations()` = PLAIN `nav.navigate(Screen.Reservations)`
-  (the `ReservationGraph` start), no popUpTo at all, `launchSingleTop` still unused.
+- A record whose `screenFor` resolves to `Screen.Reservations` (LOSE, OWNER_NOTICE,
+  CONFIRMATION, CANCELLATION, REJECTION): there is NO bridge frame for this case — the
+  typed screen the notice names is the reservations view itself, so the tap is ONE
+  navigation on the navigation the tap belongs to (under the home bar that is the bar's
+  own `navToNotif` = `homeNav.navigate(Screen.Reservations)`, and `Screen.Reservations`
+  is a tab that graph registers). The invisible `Screen.NotifReservations` screen and the
+  graph's `popNoticeFrame()` parameter are DELETED end to end: a pop asked of one
+  navigation and a push asked of the next are two moves, and which one the navigation
+  kept decided the landing — the reported landing back at Home. Naming the destination
+  directly is what makes the back press that undoes a notice tap a single press landing
+  on the tab the notice was tapped from, exactly like moving between any two other tabs.
+  The `onNavBack` the graph still takes serves the other composables. `Screen.Reservations`
+  is the `ReservationGraph` start at both mounts; the graph's `navToReservations()` = PLAIN
+  `nav.navigate(Screen.Reservations)` (no popUpTo at all, `launchSingleTop` still unused)
+  remains for the WIN/INVITE and chat paths that reach the reservations view from a frame
+  that DOES stay on the stack.
 - `Screen.BookingEntry(lotteryID)` (`CorrespondenceGraph`; taps from WIN and INVITE records
   that name a lottery id — `screenFor` names it): `InvitationDestination` (destinations/,
   contract below) reads the lottery via `Database.Lotteries.readEngine().getById` and shows
@@ -738,17 +774,19 @@ arrives during sign-in waits for the same reason. The screens it can queue, and 
   LIVE code's opened-link text): invisible typed frame; `LaunchedEffect(campsiteID)` when
   it is NOT blank: role = the signed-in user's OWN privileges with the login precedence
   (`userModel.currentUser?.roles`: ADMIN then OWNER else ENTRANT — the same derivation the
-  Login block runs); then the graph's `onNavBack()` (self-pop, the same pattern as the
-  reservations bridge — a typed pop could never name the parameterized Home frame and
-  emptied the stack, reported regression 7) then the graph's
-  `navToCampsiteDetails(toUserRole(role), campsiteID)` = PLAIN
-  `nav.navigate(Screen.CampsiteDetailsScreen(...))` — no popUpTo, NO `launchSingleTop`
-  (the self-pop keeps the white-screen fix: no invisible frame stays under the details page,
-  so the first back press goes Home, not to a blank frame; `launchSingleTop` would launch
-  the details screen as the single top and leave nothing under back). The details composable
-  follows the CURRENT app view regardless, so the key's role is only a carrier. A live
-  code's link reaches the SAME details screen a scan of that code opens — a code names a
-  campsite.
+  Login block runs); then the graph's `openCampsiteFromCode(toUserRole(role), campsiteID)`
+  = ONE navigation that lands on the details page AND pops THIS frame out of the stack in
+  the same move — `nav.navigate(Screen.CampsiteDetailsScreen(...)) { popUpTo(Screen.QrLinkRoute(id)) { inclusive = true } }`.
+  The pop and the push are one move, not a pop asked of one navigation and a push asked of
+  the next: the two-call dance (`onNavBack()` then a plain push) left the outcome to
+  whichever move the navigation kept, and the reported landing was Home — the user never
+  reached the campsite the code names, whether or not they were already signed in. Unlike
+  the deleted reservations bridge this frame CANNOT be dropped: it carries the code's
+  campsite id, and MainActivity cannot know the role at launch, so the id has to be read
+  back with `toRoute`. No `launchSingleTop` (that would leave nothing under back). The
+  details composable follows the CURRENT app view regardless, so the key's role is only a
+  carrier. A live code's link reaches the SAME details screen a scan of that code opens —
+  a code names a campsite.
 - The old-code notice was DELETED with the timeout (US 01.05.02): `Screen.OldQRCode`,
   `QrOldCodeNoticeScreen`, the `qr-link-old` route and the `MiscGraph` registration are all
   gone, so a code's link has exactly ONE destination — the campsite it names. The one-segment
@@ -758,15 +796,22 @@ arrives during sign-in waits for the same reason. The screens it can queue, and 
 Correspondence/message tab wiring (`CorrespondenceDestination` in destinations/ owns WHERE
 each list comes from — the screens themselves only draw what they are handed, ui.md): a
 viewer whose VIEW acts as an owner gets THREE tabs (`CorrespondenceTabs.NOTIFICATIONS_TAB`
-= `SentNoticesTab(userId, repo, deleteNotice, unresolvedProfileText)` from tabs/, drawing
-`NotificationLogScreen(title = "Sent Notifications")` over
+= `SentNoticesTab(userId, repo, deleteNotice, unresolvedProfileText, userController,
+savedUsers)` from tabs/, drawing
+`NotificationLogScreen(title = "Sent Notifications", rawIdsAllowed = false, showOpens = false)` over
 `SentNotificationsRepository(deps.notificationRepository, userId)` (data.md — a scoped
-wrapper); RECEIVED = `ReceivedNoticesTab(userId, notificationController, onNavToNotif,
+wrapper). The references that listing holds name people, so it looks them up: the tab
+loads the saved users through `userController` when it opens and hands the log the
+`savedUsers` model to watch, so a name shows even when the users arrive after the log
+read; a reference no saved profile answers for goes to `unresolvedProfileText`, the
+caller's fallback for a viewer who may not read a raw key. A listing that never looked
+them up drew that fallback for every reference — the reported missing recipient names. RECEIVED = `ReceivedNoticesTab(userId, notificationController, onNavToNotif,
 deleteNotice)`; MESSAGES = `MessagesTab(openReservationId, userId, controller)`), every
 other viewer gets TWO (NOTIFICATIONS = the received notices). The VIEW decides this, not
-the signed-in role — both mounts pass `ownerViewActive = { currentRole() ==
-UserRole.OWNER || currentRole() == UserRole.ADMIN }`, where `currentRole()` is the app
-root's derivation from the live `AppView` setting — so switching views moves the tabs and
+the signed-in role — the app root spells `ownerViewActive` ONCE as a value
+(`{ currentRole() == UserRole.OWNER || currentRole() == UserRole.ADMIN }`, where `currentRole()`
+is the app root's derivation from the live `AppView` setting) and both mounts pass that
+same value — so switching views moves the tabs and
 an entrant never reaches the sent notices. Under the HOME mount the correspondence graph is
 also handed the app-level chat state — `openChatHere: (String?) -> Unit` (writes
 `AppContainer.openChatReservationId`; null closes the chat) and `chatOpenFor: () -> String?`
@@ -796,7 +841,8 @@ destination owns where back and outward jumps go. Signatures (as declared):
   null, onNavBack = {}, ownerViewActive, userId, repo, notifController, msgController,
   onNavToNotif: (screen: Screen) -> Unit, deleteNotice: (String, (removed: Boolean) ->
   Unit) -> Unit = { _, _ -> }, unresolvedProfileText: (String) -> String =
-  unresolvableProfileLabel, openChatHere: ((String?) -> Unit)? = null, chatOpenFor:
+  unresolvableProfileLabel, userController: UserController, savedUsers: UserModel,
+  openChatHere: ((String?) -> Unit)? = null, chatOpenFor:
   () -> String? = { null })`: ui's `CorrespondenceScreen` with the tabs this viewer has (tab
   wiring above); `openTab` names which one opens (`CorrespondenceTabs`, ui.md); a non-null
   `openReservationId` opens the Messages tab straight into that reservation's chat. The last
@@ -811,11 +857,16 @@ destination owns where back and outward jumps go. Signatures (as declared):
   viewer was shown, toasts `"Could not remove that notice: <reason>"` on failure, then reports
   the outcome, so a log re-reads itself
   once the entry really is gone (see ui.md). `unresolvedProfileText` is what a profile
-  reference the sent listing cannot look up draws — the app root hands both mounts a resolver
+  reference the sent listing CANNOT look up draws — the app root hands both mounts a resolver
   that shows the raw key only while the admin view is the live one, and the bare `"unknown"`
-  otherwise. The sent half also draws its bars with `rawIdsAllowed = false`: a person reading
-  the notices they caused is not reading database keys, and only the admin's own debug view
-  leaves that default true.
+  otherwise. The references the sent listing does hold are looked up: it is handed
+  `userController` and `savedUsers`, and the tab loads the saved users when it opens and
+  resolves every reference against them, falling back to `unresolvedProfileText` only for a
+  reference no saved profile answers for. The sent half also draws its bars with
+  `rawIdsAllowed = false` and `showOpens = false`: a person reading the notices they caused
+  is not reading database keys, and where a notice THEY sent opens on the other end is the
+  admin's debug view's, not something an owner listing their own sent notices has a use for.
+  Only the admin's own debug view leaves either default true.
 - `destinations/InvitationDest.kt` — `InvitationDestination(viewerId, notificationController,
   navToLotteryMon, navToReservations, goToReservations, lotteryId = null)`: one lottery's
   invitation panel (bridge section above; the accept runs through a fresh
@@ -826,19 +877,24 @@ destination owns where back and outward jumps go. Signatures (as declared):
 - `tabs/NoticeTabs.kt` — `ReceivedNoticesTab(userId, notificationController, onNavToNotif:
   (Screen) -> Unit, deleteNotice: (String, (removed: Boolean) -> Unit) -> Unit = { _, _ -> })`
   and `SentNoticesTab(userId, repo, deleteNotice = { _, _ -> }, unresolvedProfileText =
-  unresolvableProfileLabel)`: the notice tabs (wiring above). The sent tab passes its
-  `unresolvedProfileText` on as the log's `profileText`, so the view that may read raw keys
-  is the caller's to say.
+  unresolvableProfileLabel, userController, savedUsers)`: the notice tabs (wiring above).
+  The sent tab loads the saved users through `userController` when it opens, hands the log
+  `savedUsers` to watch, and passes the log a `profileText` that resolves a reference
+  against those users — naming the profile when it is found — and hands only a reference
+  no saved profile answers for, to `unresolvedProfileText`. It also passes
+  `rawIdsAllowed = false` and `showOpens = false`, so an owner's own bars end at the
+  notice's time.
 - `tabs/MessagesTab.kt` — `MessagesTab(openReservationId = null, userId, controller)`:
   chat-tab content (wiring above).
 - `panels/ReservationPanel.kt` — `ReservationsPanel(userId, campsiteRepo, reservationRepo,
   reservationController, notificationPreferencesService, currentUserID, fileDownloadWriter,
-  goBack)`: the reservations view. Since main's US 02.08.02 this panel is a LOADER, not a renderer:
+  userController, savedUsers, goBack)`: the reservations view. Since main's US 02.08.02 this panel is a LOADER, not a renderer:
   it keeps the remembered `campsites`/`reservations`/`selectedCampsiteId`/`selectedFilter` state and
-  the `reservationRefreshKey`, loads an owner's list through the repository query matching the
+  the `reservationRefreshKey`, loads the saved users once the view opens (`userController.loadAllUsers()`),
+  loads an owner's list through the repository query matching the
   filter (`reservationRepo.getPending/getActive/getPast/getCancelled(campsiteId, …)`) and an
-  entrant's through `reservationRepo.getForEntrant`, then hands all of it to
-  `ui.screens/ReservationScreen.kt` — the screen still owns layout, campsite selection, the filter
+  entrant's through `reservationRepo.getForEntrant`, then hands all of it — plus the entrant-name
+  resolver above — to `ui.screens/ReservationScreen.kt`, which still owns layout, campsite selection, the filter
   tabs, the cards, the CSV export and the back button. The panel supplies `viewerIsOwner` and wires
   `onRejectReservation` to `reservationController.rejectReservation(reservationId = reservation.lotteryEntryId,
   requesterId = currentUserID, …)`, whose success Toasts `"Reservation rejected successfully."` and bumps

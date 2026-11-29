@@ -68,6 +68,8 @@ import com.example.campbnb.notifications.NotificationPermission
  *   QR code file; a screen without one keeps the button inert-safe through the default.
  * @property appViewSettings The live app view setting.
  * @property deviceID The device id, used as the owner id when none is given.
+ * @property campsiteRepository The shared campsite boundary; the screen reads every
+ *   campsite through it, so it never builds its own.
  */
 class CampsiteMonitorActivity(
     val goHome: () -> Unit,
@@ -77,7 +79,8 @@ class CampsiteMonitorActivity(
     val goToEditCampsite: (Campsite) -> Unit,
     val fileDownloadWriter: FileDownloadWriter = NoFileDownloadWriter(),
     val appViewSettings: AppViewSetting,
-    val deviceID: String
+    val deviceID: String,
+    val campsiteRepository: CampsiteRepository
 ) : ViewObserver<CampsiteModel> {
 
     // Required by ViewObserver. The screen redraws through observeModel(), so there is
@@ -106,7 +109,7 @@ class CampsiteMonitorActivity(
             mutableStateOf("")
         }
 
-        val repository = remember { CampsiteRepository() }
+        val repository = campsiteRepository
         AppViewModificationIsValidForCurrentWindowChecker(
             goHome,
             appViewSettings,

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.campbnb.models.DateUtils
+import com.example.campbnb.ui.components.dateWordsOfIsoText
 
 /**
  * The "Available Dates" box on the create lottery screen: the range of dates winners can
@@ -47,7 +48,7 @@ fun AvailableDatesField(
     var showPicker by remember { mutableStateOf(false) }
 
     OutlinedTextField(
-        value = if (start.isBlank() || end.isBlank()) "" else "${DateUtils.pretty(start)} - ${DateUtils.pretty(end)}",
+        value = if (start.isBlank() || end.isBlank()) "" else "${dateWordsOfIsoText(start)} - ${dateWordsOfIsoText(end)}",
         onValueChange = {},
         readOnly = true,
         label = { Text("Available Dates") },
@@ -139,7 +140,7 @@ fun BlockedDatesField(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (from == to) DateUtils.pretty(from) else "${DateUtils.pretty(from)} - ${DateUtils.pretty(to)}",
+                    text = if (from == to) dateWordsOfIsoText(from) else "${dateWordsOfIsoText(from)} - ${dateWordsOfIsoText(to)}",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 TextButton(

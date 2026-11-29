@@ -111,11 +111,13 @@ sealed interface LogViewState {
 class NotificationLogViewModel(
     source: NotificationRepository,               // SEAM — fake this (interface)
     showDbIds: Boolean = true,                    // may this viewer read a raw db key?
+    showOpens: Boolean = true,                    // may it see where a notice opens?
     profileLabel: (String) -> String,             // resolver: pass a plain lambda
 ) : ViewModel()
     val state: StateFlow<LogViewState>            // starts Loading
     val openLogs: StateFlow<Set<String>>          // which dropdowns are open, starts EMPTY
     fun entryIdFor(logId: String): String         // the db key an entry is looked up by
+    fun dropEntry(logId: String): Unit            // take one entry out of what is drawn
 ```
 
 Runs `readLog()` at construction (`init`).
@@ -126,7 +128,7 @@ Runs `readLog()` at construction (`init`).
   `NotificationController.sortNewestFirst` (the companion — unstamped FIRST,
   `controller.md`) and grouped with `notificationLogGroupsFor` (`models.md`); then
   `showNotificationLog(groups)` stores them and sets Ready with
-  `notificationLogLinesFor(groups, <current openLogs>, profileLabel)` (`models.md`).
+  `notificationLogLinesFor(groups, <current openLogs>, showDbIds, showOpens, profileLabel)` (`models.md`).
   FAILURE path: `Error(error.message ?: "Could not read the notification log.")`.
 - `toggleLog(logName)`: empty name changes NOTHING (early return — note `isEmpty`,
   so a whitespace name IS a valid dropdown key). Otherwise the name is added to /
@@ -140,12 +142,20 @@ Runs `readLog()` at construction (`init`).
   profiles loaded after the log opened re-resolve profile references — bar senders and
   receiver lines alike — to names.
 - The log is read again ONLY on demand (`readLog()` re-run by the screen's refresh tap).
-- `showDbIds` is handed to `notificationLogLinesFor` (`models.md`) on every line-building
-  step, so a viewer who may not read raw database keys never sees one.
+- `showDbIds` and `showOpens` are handed to `notificationLogLinesFor` (`models.md`) on every
+  line-building step, so a viewer who may not read raw database keys never sees one and a
+  viewer listing their own correspondence never sees where their own notice opens.
 - `entryIdFor(logId)` answers the `notificationId` of the group a log line belongs to, or
   `""` when no read has succeeded or the name matches no entry. The screens use it as the
   id to hand a removal: the log's own name IS the entry's db key, so a delete control needs
   no extra vocabulary of its own.
+- `dropEntry(logId)`: takes one entry out of what is DRAWN — the lines of the entries
+  already read, with that name removed — WITHOUT re-reading the store (NOOP before a
+  successful read; the open set is kept as-is). The screen calls it in the continuation a
+  confirmed removal runs: the record is gone from the store, so listing it again would put
+  the top of the list back on screen, which is what the viewer reported as a reload after
+  every delete. Re-reading is what raced that removal; the lines are already in hand, so
+  filtering them is the honest move.
 
 This ViewModel IS JVM-reachable: fake the `NotificationRepository` (in-file fake of the
 interface handling `NotificationCommand.Read`), pass any `profileLabel` lambda

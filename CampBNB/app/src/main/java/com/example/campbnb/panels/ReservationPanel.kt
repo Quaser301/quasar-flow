@@ -9,12 +9,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.example.campbnb.controller.ReservationFilter
+import com.example.campbnb.controller.UserController
 import com.example.campbnb.data.CampsiteRepository
 import com.example.campbnb.data.FileDownloadWriter
 import com.example.campbnb.data.NotificationPreferencesService
 import com.example.campbnb.data.ReservationRepository
 import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.ReservationModel
+import com.example.campbnb.models.UserModel
+import com.example.campbnb.ui.components.anonymousProfileLabel
+import com.example.campbnb.ui.components.profileLabelOf
 import com.example.campbnb.ui.screens.ReservationScreen
 import com.example.campbnb.controller.ReservationController
 
@@ -38,6 +42,10 @@ import com.example.campbnb.controller.ReservationController
  * @param notificationPreferencesService CSV export preferences, handed on to the screen.
  * @param currentUserID The signed-in user, used for CSV download naming.
  * @param fileDownloadWriter Sink for receipt downloads, handed on to the screen.
+ * @param userController Where the saved users the cards look their entrant references
+ *        up against are loaded, and @param savedUsers that model. Only the cards that
+ *        name someone else need them: the names are the point of those cards, and a
+ *        listing that never looked them up would draw a placeholder for every entrant.
  * @param goBack The return function handed to the screen, owned by the caller that opened
  *        this view.
  */
@@ -50,9 +58,20 @@ fun ReservationsPanel(
     notificationPreferencesService: NotificationPreferencesService,
     currentUserID: String,
     fileDownloadWriter: FileDownloadWriter,
+    // The saved users the cards look their entrant references up against, and the way
+    // they are loaded. Only the cards that name someone other than the reader need them.
+    userController: UserController,
+    savedUsers: UserModel,
     goBack: () -> Unit
 ) {
     val context = LocalContext.current
+
+    // The cards name the people who booked, so the saved users are loaded when this view
+    // opens. The resolver below reads the model each time a card draws, so a name shows
+    // even when the users arrive after the reservations were read.
+    LaunchedEffect(userController) {
+        userController.loadAllUsers()
+    }
 
     // The campsites currently available for this viewer to browse.
     var campsites by remember {
@@ -292,6 +311,18 @@ fun ReservationsPanel(
         selectedFilter = selectedFilter,
         reservations = reservations,
         viewerIsOwner = viewerIsOwner,
+
+        // Names for the entrant references the cards carry, looked up against the saved
+        // users each time they are drawn. A reference no saved profile answers for keeps
+        // the bare word: this reader is an owner or a camper, not the admin's debug view,
+        // so the database key behind the reference is not theirs to read.
+        entrantNameOf = { reference ->
+            if (savedUsers.allUsers.any { it.id == reference }) {
+                profileLabelOf(reference, savedUsers.allUsers)
+            } else {
+                anonymousProfileLabel(reference)
+            }
+        },
 
         onRejectReservation = { reservation ->
             reservationController.rejectReservation(

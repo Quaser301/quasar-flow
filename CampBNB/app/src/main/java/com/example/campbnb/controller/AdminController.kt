@@ -40,10 +40,11 @@ import com.example.campbnb.models.uploadedImagesFor
  * @property notifier Tells the removed user what happened.
  * @property removalRepo Cancels a campsite's reservations and deletes or updates its lotteries.
  *
- * A policy action over someone else's listing (removing the whole listing or one tag of
- * it) always names an app-policy reason and always tells the listing's own creator what
- * happened and why: the action is not the admin's judgement left to the creator to guess
- * at. Only the storage half of such an action decides its own failure; a notice the
+ * A policy action over someone else's listing (removing the whole listing or one of its
+ * attributes — a tag or an amenity) always names an app-policy reason and always tells the
+ * listing's own creator what happened and why: the action is not the admin's judgement left
+ * to the creator to guess at. Only the storage half of such an action decides its own
+ * failure; a notice the
  * creator chose to opt out of still counts as a done action.
  */
 class AdminController(
@@ -52,7 +53,7 @@ class AdminController(
     private val campsiteRepo: CampsiteRepository,
     private val lotteryRepo: LotteryRepository,
     private val notifier: NotificationController,
-    private val removalRepo: CampsiteRemovalRepository = CampsiteRemovalRepository()
+    private val removalRepo: CampsiteRemovalRepository
 ) {
     /**
      * Removes a whole listing: the record is deleted and the listing's creator is told the
@@ -81,20 +82,22 @@ class AdminController(
     }
 
     /**
-     * Removes one tag from a listing and saves the rest of it unchanged: a tag the listing
-     * does not carry is refused with [onDone] false, and nothing is written for it. The
-     * saved listing keeps the record's id, so this edits the listing rather than creating
-     * a second one. A removed tag is told to the listing's creator with the reason, like
-     * the whole-listing action.
+     * Removes one attribute from a listing and saves the rest of it unchanged: an attribute
+     * the listing does not carry at all is refused with [onDone] false, and nothing is
+     * written for it. Choosing one of the listing's tags takes it out of its tags; choosing
+     * one of its amenities takes it out of its amenities. The saved listing keeps the
+     * record's id, so this edits the listing rather than creating a second one. A removed
+     * attribute is told to the listing's creator with the reason, like the whole-listing
+     * action.
      */
-    fun removeTag(
+    fun removeAttribute(
         campsite: Campsite,
-        tag: String,
+        attribute: String,
         reason: PolicyReason,
         actorUserId: String,
         onDone: (Boolean) -> Unit = {}
     ) {
-        if (tag !in campsite.tags) {
+        if (attribute !in campsite.tags && attribute !in campsite.campAmenities) {
             onDone(false)
             return
         }
@@ -104,18 +107,20 @@ class AdminController(
             campName = campsite.campName,
             campLoc = campsite.campLoc,
             campDesc = campsite.campDesc,
-            campAmenities = campsite.campAmenities,
+            // The amenity half is only rewritten when the chosen attribute was an amenity;
+            // a tag stays where it is.
+            campAmenities = campsite.campAmenities.filter { it != attribute },
             geoLocation = campsite.geoLocation,
             campImg = campsite.campImg,
             maxOccupancy = campsite.maxOccupancy,
-            tags = campsite.tags.filter { it != tag },
+            tags = campsite.tags.filter { it != attribute },
             cancelPolicy = campsite.cancelPolicy,
             campPrice = campsite.campPrice,
             availableStartDate = campsite.availableStartDate,
             availableEndDate = campsite.availableEndDate,
             blockedDates = campsite.blockedDates
         )
-        // Same record, one tag fewer: the id is carried over because an edit must not
+        // Same record, one attribute fewer: the id is carried over because an edit must not
         // open a second listing under a new one.
         kept.id = campsite.id
 
@@ -126,7 +131,9 @@ class AdminController(
                     onDone(false)
                 } else {
                     notifier.notify(
-                        NotificationIntent.CampsiteTagRemoved(campsite, tag, reason, actorUserId)
+                        NotificationIntent.CampsiteAttributeRemoved(
+                            campsite, attribute, reason, actorUserId
+                        )
                     )
                     onDone(true)
                 }

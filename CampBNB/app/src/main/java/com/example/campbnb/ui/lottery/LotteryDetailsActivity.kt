@@ -36,22 +36,22 @@ import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.LotteryModel
 import com.example.campbnb.ui.components.GradientButton
+import com.example.campbnb.ui.components.campsiteLabelOf
+import com.example.campbnb.ui.components.describeLotteryStatus
 import com.example.campbnb.ui.shared.AppViewModificationIsValidForCurrentWindowChecker
 import com.example.campbnb.ui.theme.ScreenGradient
 import com.example.campbnb.viewModels.AppView
 import com.example.campbnb.viewModels.AppViewSetting
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
+import com.example.campbnb.ui.components.utcDateWordsOf
 
 /**
  * The "Campsite(s)" line: the names the lottery's campsites are known by, in the order
  * the lottery lists them. PURE, so the names can be pinned without a device.
  *
  * @param campsiteIds The campsites the lottery covers, by id.
- * @param nameOfCampsite Resolves an id to the name it is known by; a nameless id is
- *     answered with the id itself, which is the only thing left to show.
+ * @param nameOfCampsite Resolves an id to the name it is known by; a reference the
+ *     caller cannot name is answered with whatever placeholder the caller is allowed to
+ *     show. No caller hands the raw key: only the admin's debug view reads keys at all.
  */
 fun campsiteNamesLine(campsiteIds: List<String>, nameOfCampsite: (String) -> String): String =
     campsiteIds.map(nameOfCampsite).joinToString(", ").ifEmpty { "None" }
@@ -67,13 +67,16 @@ fun campsiteNamesLine(campsiteIds: List<String>, nameOfCampsite: (String) -> Str
  * @property onEditLottery Callback function to navigate to the lottery edit screen for a lottery.
  * @property onViewWaitlist Callback function to navigate to the waitlist screen for a lottery.
  * @property appViewSettings Current view settings used for window verification and access checks.
+ * @property campsiteRepository The shared campsite boundary; the screen reads the names a
+ *   lottery's ids stand for through it, so it never builds its own.
  */
 class LotteryDetailsActivity(
     val returnHome: () -> Unit,
     val navigateBackwards: () -> Unit,
     val onEditLottery: (Lottery?) -> Unit = {},
     val onViewWaitlist: (Lottery?) -> Unit = {},
-    val appViewSettings: AppViewSetting
+    val appViewSettings: AppViewSetting,
+    val campsiteRepository: CampsiteRepository
 ) {
     /**
      * Renders detailed information for a selected lottery.
@@ -101,7 +104,7 @@ class LotteryDetailsActivity(
         // A lottery names its campsites by id, so the names are read once the lottery
         // is known — the same map the lottery monitor keeps.
         var campsitesById by remember { mutableStateOf<Map<String, Campsite>>(emptyMap()) }
-        val campsiteRepo = remember { CampsiteRepository() }
+        val campsiteRepo = campsiteRepository
         LaunchedEffect(selectedLottery) {
             if (selectedLottery != null) {
                 campsiteRepo.getAll(
@@ -113,12 +116,10 @@ class LotteryDetailsActivity(
 
         fun formatDateRange(start: Long, end: Long): String {
             if (start == 0L || end == 0L) return "Not set"
-            val formatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
             // The picker's boundaries are UTC-midnight millis (DateRangePickerModal);
             // formatting them in the device timezone would show the day before on
             // devices west of UTC, so the calendar day is kept on the UTC basis.
-            formatter.timeZone = TimeZone.getTimeZone("UTC")
-            return "${formatter.format(Date(start))} - ${formatter.format(Date(end))}"
+            return "${utcDateWordsOf(start)} - ${utcDateWordsOf(end)}"
         }
 
         Box(
@@ -179,11 +180,11 @@ class LotteryDetailsActivity(
                                 fontWeight = FontWeight.Bold
                             )
 
-                            InfoRow("Status", "${selectedLottery.statusAt(System.currentTimeMillis())}")
+                            InfoRow("Status", describeLotteryStatus(selectedLottery.statusAt(System.currentTimeMillis())))
                             InfoRow(
                                 "Campsite(s)",
                                 campsiteNamesLine(selectedLottery.campsiteIds) { id ->
-                                    campsitesById[id]?.campName ?: id
+                                    campsiteLabelOf(campsitesById[id])
                                 }
                             )
                             InfoRow("Number of Winners", "${selectedLottery.numberOfWinners}")

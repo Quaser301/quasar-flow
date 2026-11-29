@@ -106,7 +106,7 @@ Audience — exact per intent (`recipientsOf`, then blank-drop + distinct):
 | MessageArrived | only `message.recipientId` |
 | LotteryDrawn | `winnerIds` + `loserIds` minus any name also in winners (an entrant in both lists is told only they won) |
 | LotteryInvited | `lottery.invitedOwnerIds` minus `lottery.ownerId` (the selecting owner is the cause, never told) |
-| CampsitePolicyRemoved / CampsiteTagRemoved | only `campsite.ownerId` (the admin actor is the cause) |
+| CampsitePolicyRemoved / CampsiteAttributeRemoved | only `campsite.ownerId` (the admin actor is the cause) |
 
 Record wording — exact per family (`recordFor`; a family not listed for a type throws
 `IllegalArgumentException`):
@@ -139,10 +139,10 @@ Record wording — exact per family (`recordFor`; a family not listed for a type
   `"<lottery.id>_<recipientId>_INVITE"`.
 - Policy notices (`type = OWNER_NOTICE` — deliberately NOT a new type; the channel reuses
   the owner-notice category): `<place>` = `campsite.campName` or `the campsite` when blank.
-  - Whole listing (removedTag blank): title `Your campsite was removed`;
+  - Whole listing (removedAttribute blank): title `Your campsite was removed`;
     body `Your campsite <place> was removed from the app because <policyReasonText(reason)>.`
-  - One tag: title `A tag was removed from your campsite`;
-    body `The tag <removedTag> was removed from your campsite <place> because <policyReasonText(reason)>.`
+  - One attribute (a tag or an amenity): title `An attribute was removed from your campsite`;
+    body `The attribute <removedAttribute> was removed from your campsite <place> because <policyReasonText(reason)>.`
   - `senderId = actorUserId` (the admin), `campsiteName = <place>`.
 
 `sendNotice` is the one entry point for an event that has NO `NotificationIntent` of its own
@@ -172,9 +172,9 @@ class AdminController(private val userController: UserController,
     private val campsiteRepo: CampsiteRepository,
     private val lotteryRepo: LotteryRepository,
     private val notifier: NotificationController,
-    private val removalRepo: CampsiteRemovalRepository = CampsiteRemovalRepository())
+    private val removalRepo: CampsiteRemovalRepository)
 fun removeCampsite(campsite, reason: PolicyReason, actorUserId, onDone: (Boolean) -> Unit = {})
-fun removeTag(campsite, tag: String, reason: PolicyReason, actorUserId, onDone: (Boolean) -> Unit = {})
+fun removeAttribute(campsite, attribute: String, reason: PolicyReason, actorUserId, onDone: (Boolean) -> Unit = {})
 fun deleteProfile(userId, reason: RemovalReason?, onDone: (Boolean, String) -> Unit)
 fun deleteCampsite(campsiteId, reason: RemovalReason?, onDone: (Boolean, String) -> Unit)
 fun removeImage(kind: ImageKind, sourceId: String, reason: RemovalReason?, onDone: (Boolean, String) -> Unit)
@@ -182,22 +182,27 @@ fun removeOwner(userId, reason: RemovalReason?, onDone: (Boolean, String) -> Uni
 ```
 
 One class carries both kinds of admin action. The policy actions (`removeCampsite`,
-`removeTag`) name an app-policy `PolicyReason` and tell the listing's own creator; they do
+`removeAttribute`) name an app-policy `PolicyReason` and tell the listing's own creator; they do
 NOT ask `isAdmin()` — the graph that offers them has already established the role. The
 removals (`deleteProfile`, `deleteCampsite`) are the whole-record deletions: each one DOES
 ask `userController.isAdmin()` first, names an optional `RemovalReason` (see `models.md`),
-and answers through `onDone` with a message the screen can show.
+and answers through `onDone` with a message the screen can show. The clean-up half those
+removals reach (`removalRepo`) is the app seam's own `CampsiteRemovalRepository` — the
+constructor takes no default, so nothing outside the seam can open a copy of its own.
 
 - `removeCampsite`: deletes at `campsite.id`. Store failure → `onDone(false)` and NO
   notice (an action that did not happen is never announced). Success → tell the
   `CampsitePolicyRemoved` event, THEN `onDone(true)`; a notice failure does not undo the
   action (`notify`'s own `onDone` is omitted here).
-- `removeTag`: `tag` not in `campsite.tags` → `onDone(false)`, nothing written (a blank
-  tag on an untagged listing is the same refusal). Otherwise a rebuilt `Campsite` equal in
-  every field except `tags` minus that tag, with `kept.id = campsite.id` explicitly carried
-  — same record, one tag fewer; an edit must not open a second listing. Save failure →
-  false. Success → the `CampsiteTagRemoved` event carries the ORIGINAL campsite (the notice
-  describes what happened to it), then true.
+- `removeAttribute`: `attribute` in NEITHER `campsite.tags` NOR `campsite.campAmenities` →
+  `onDone(false)`, nothing written (a blank attribute on a listing that carries neither is the
+  same refusal). Otherwise a rebuilt `Campsite` equal in every field except the ONE half the
+  chosen word lives in — `tags` minus that word when it was a tag, `campAmenities` minus it
+  when it was an amenity (filtering both halves is the same effect: a word only ever drops
+  from the list that held it), with `kept.id = campsite.id` explicitly
+  carried — same record, one attribute fewer; an edit must not open a second listing. Save
+  failure → false. Success → the `CampsiteAttributeRemoved` event carries the ORIGINAL campsite
+  (the notice describes what happened to it), then true.
 - `deleteProfile`: refused (nothing written, message names why) when `!isAdmin()`
   (`Only an admin can delete profiles`), `userId` blank (`No profile selected`), `userId` is
   the signed-in user (`You cannot delete your own profile here`), the profile is gone
@@ -374,15 +379,22 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   untouched, id preserved); success → `You joined this lottery` + `onSuccess()`; failure →
   `Could not join the lottery: <msg>` + `onFailure(error)`.
 - `saveCampsitesEditedBy(editorId, lottery, selectedCampsiteIds, onSuccess, onFailure)`:
-  loads the editor's OWN campsites (read failure → `onFailure`); any selected id not owned
-  → `IllegalArgumentException("Only your own campsites can be added to a lottery")`;
-  the new list = the lottery's EXISTING campsites plus the selection, deduplicated — a
-  joining owner only ever ADDS (US 02.08.02): no campsite is taken out, and the primary
-  owner who created the lottery keeps full control of the list and of every parameter;
-  empty result → `IllegalArgumentException("A lottery must cover at least one campsite")`;
-  otherwise save `lottery.withCampsiteIds(that list)` (only the campsite field changes —
-  `models.md`).
-- `forceCloseLottery(lottery, nameOfCampsite: (String) -> String = { id -> id }, onDone: (Boolean) -> Unit = {})`:
+  loads the editor's OWN campsites (read failure → `onFailure`); any selected id that is
+  neither the editor's own nor already on the lottery →
+  `IllegalArgumentException("Only your own campsites can be chosen for a lottery")` — an
+  editor may ADD their own campsites and may KEEP one the lottery already covers, but
+  naming a campsite that is neither is adding someone else's, which is not the editor's to
+  do. What the editor may take OUT: their own campsites always, and for the lottery's
+  PRIMARY owner (`editorId == lottery.ownerId`) every campsite the lottery covers — the
+  primary owner owns the whole booking, so they may take an invited owner's campsite out
+  as well (US 02.08.02, and the invited owner's half of it is what the owners reported as
+  "I cannot remove my own campsite"). The new list = the lottery's campsites the editor has
+  NO say about, plus the selection, deduplicated — so an unchecked campsite of the editor's
+  own is taken out and every other owner's stays. Empty result →
+  `IllegalArgumentException("A lottery must cover at least one campsite")` (the primary
+  owner may remove any campsite as long as one remains); otherwise save
+  `lottery.withCampsiteIds(that list)` (only the campsite field changes — `models.md`).
+- `forceCloseLottery(lottery, nameOfCampsite: (String) -> String = { _ -> "the campsite" }, onDone: (Boolean) -> Unit = {})`:
   force-close and draw NOW (feature 1). Read the entrant list for the id (read failure →
   status message + `onDone(false)`, nothing drawn); the draw = up to `numberOfWinners` of
   the DISTINCT entrant userIds in arbitrary order; closed =
@@ -403,7 +415,9 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   not be updated: " + <msg>` (`"Unknown error"` when the failure names none) and `onDone(false)` —
   the lottery IS drawn and saved, only the entrants' half of it did not land. Only when every entry
   is updated does it notify one `LotteryDrawn(closed.id,
-  `closed.campsiteIds.map(nameOfCampsite).joinToString(", ")`, winnerIds,
+  `closed.campsiteIds.map(nameOfCampsite).joinToString(", ")` — the default names no place
+  in the notices' own words rather than echoing a key: the entrants hear the draw, and only
+  the admin's debug view reads keys —, winnerIds,
   loserIds = entrants minus winners)`, set the status message
   `"The lottery was closed and drawn"`, and answer `onDone(true)`. The rewritten window is
   exactly what makes `closed.statusAt(closed.bookingStart) == BOOKING` at models.md's boundaries —
@@ -415,6 +429,16 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
 - `loadOwnerCampsites(ownerId, onResult: (List<Campsite>) -> Unit)` and
   `loadWaitlistEntries(lotteryId, onResult: (List<WaitingListEntry>) -> Unit)`: boundary
   helpers that SWALLOW read failures — a failure delivers the EMPTY list, not an error.
+- `loadCampsitesCoveredBy(ownerId, onResult: (List<Campsite>) -> Unit)`: the campsites the
+  lotteries that owner may actually SEE cover, however they are OWNED. A lottery names the
+  campsites its invited owners own as well as the primary owner's, so a listing that reads
+  only one owner's own has no name for the rest and draws the record's key — the UUIDs the
+  owners reported. The ids come from the same lotteries `loadOwnerLotteries` reads, filtered
+  the same way by `Lottery.visibleTo`, because the names a viewer may see are the names of
+  the lotteries that viewer may see; the campsites come from data.md's `getAllCampsites`
+  filtered to those ids (the collection is read whole and filtered here, the same shape
+  `loadOwnerLotteries` uses, since the ids were collected from a read rather than named by
+  the caller). A read that answers with nothing calls `onResult` with the EMPTY list.
 - The entrant's OWN side of a draw (main's US 02.08.02, what the bookings flow now hangs off):
   - `getLottery(lotteryId, onSuccess: (Lottery?), onFailure)` — the ONE record behind an id, or
     `null`; a plain `getById`, added so `ReservationController` can read a lottery's booking window
@@ -447,12 +471,13 @@ class ReservationController(private val lotteryController: LotteryController,
 
 Holds `policiesConfirmed: mutableSetOf<String>` in memory — session state, reset on restart.
 
-Private helpers (main's US 02.08.02 rewrite, which made the date rules checkable): `dateFormatter()`
-is a `SimpleDateFormat("yyyy-MM-dd", Locale.US)`, NOT lenient, pinned to UTC; `dateStartMillis(date)`
-is the first millisecond of that UTC day, or `IllegalArgumentException("Invalid date: $date")` when it
-will not parse; `isInsideBookingWindow(date, start, end)` compares those milliseconds against the
-lottery's own window; `areConsecutive(dates)` is true only when the sorted dates step one day at a
-time.
+Private helpers (main's US 02.08.02 rewrite, which made the date rules checkable): `dateStartMillis(date)`
+is models.md's `DateUtils.utcDayStartMillis(date)` — the first millisecond of that UTC day, or
+`IllegalArgumentException("Invalid date: $date")` when it will not parse; `isInsideBookingWindow(date, start, end)`
+compares those milliseconds against the lottery's own window; `areConsecutive(dates)` parses
+and formats through `DateUtils.utcDateFormatter()` (the same UTC-basis formatter, fresh per call) and is
+true only when the sorted dates step one day at a
+time. The controller owns no date format of its own.
 
 - `checkEligibility(lotteryId, lotteryEntryId, entrantId, campsiteId, onEligible: (), onFailure)`
   (private, reached only via `getAvailableDates`), in order: the entrant has not accepted their own

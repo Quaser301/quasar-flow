@@ -97,6 +97,7 @@ fun NavGraphBuilder.campsiteGraph(
     onCampsiteDetailsClicked: (role: UserRole, tab: Screen) -> Unit,
 
     campsiteRepo: CampsiteRepository,
+    lotteryRepository: LotteryRepository,
     campsiteModel: CampsiteModel,
 
     toastGenerator: (String, Int) -> Unit,
@@ -192,7 +193,7 @@ fun NavGraphBuilder.campsiteGraph(
             val detailsLotteryController = remember {
                 LotteryController(
                     detailsLotteryModel,
-                    LotteryRepository(),
+                    lotteryRepository,
                     Database.Lotteries.readEngine(),
                     notification
                 ) { System.currentTimeMillis() }
@@ -270,8 +271,12 @@ fun NavGraphBuilder.campsiteGraph(
                                         name = campsite.campName,
                                         rating = averageRating,
                                         reviewCount = campsiteRatings.size,
-                                        tags = (campsite.tags + campsite.campAmenities)
-                                            .distinct(),
+                                        // The two halves of the record stay separate so the
+                                        // page can draw them as two sections and an admin
+                                        // can take either one out (models of the record
+                                        // own what a listing holds).
+                                        tags = campsite.tags,
+                                        amenities = campsite.campAmenities,
                                         capacityGuests = campsite.maxOccupancy,
                                         location = campsite.campLoc,
                                         description = campsite.campDesc,
@@ -363,40 +368,42 @@ fun NavGraphBuilder.campsiteGraph(
                                 }
                             }
                         },
-                        // One tag out of the SAVED record, not out of the drawn view: the
-                        // view folds tags and amenities into one list and carries no fields
-                        // to write back (controller.md owns the record-building rules).
-                        // The tags the admin's Remove Tag menu may offer: the saved record's
-                        // own tags, which is what the removal edits (the drawn view folds
-                        // amenities into its display and carries no fields to write back).
-                        removableTags = policyCampsite?.tags ?: emptyList(),
-                        onRemoveTag = { tag, reason ->
+                        // One attribute out of the SAVED record, not out of the drawn view:
+                        // the view carries no fields to write back (controller.md owns the
+                        // record-building rules). The attributes the admin's Delete Attribute
+                        // menu may offer are BOTH halves of the saved record — choosing a tag
+                        // takes it out of the listing's tags and choosing an amenity takes it
+                        // out of its amenities.
+                        removableAttributes =
+                            (policyCampsite?.tags ?: emptyList()) +
+                                (policyCampsite?.campAmenities ?: emptyList()),
+                        onRemoveAttribute = { attribute, reason ->
                             val listing = policyCampsite
                             if (listing == null) {
                                 toastGenerator(
-                                    "Could not remove the tag.",
+                                    "Could not remove the attribute.",
                                     Toast.LENGTH_SHORT
                                 )
                             } else {
-                                admin.removeTag(
+                                admin.removeAttribute(
                                     listing,
-                                    tag,
+                                    attribute,
                                     reason,
                                     deviceID
                                 ) { ok ->
                                     if (ok) {
                                         toastGenerator(
-                                            "Removed the tag and told the site's owner.",
+                                            "Removed the attribute and told the site's owner.",
                                             Toast.LENGTH_SHORT
                                         )
-                                        // The page reads the listing again so the tag that
-                                        // is gone is gone from the page: the page drew its
-                                        // tags when it opened, and the removal edited the
-                                        // saved record, not that copy.
+                                        // The page reads the listing again so the attribute
+                                        // that is gone is gone from the page: the page drew
+                                        // its words when it opened, and the removal edited
+                                        // the saved record, not that copy.
                                         reloadListing()
                                     } else {
                                         toastGenerator(
-                                            "Could not remove the tag.",
+                                            "Could not remove the attribute.",
                                             Toast.LENGTH_LONG
                                         )
                                     }
@@ -486,7 +493,8 @@ fun NavGraphBuilder.campsiteGraph(
                     // the screen offers no download at all (the reported regression).
                     fileDownloadWriter = fileDownloadWriter,
                     appViewSettings = appViewSettings,
-                    deviceID = deviceID
+                    deviceID = deviceID,
+                    campsiteRepository = campsiteRepo
                 )
             }
             val model = remember { CampsiteModel() }

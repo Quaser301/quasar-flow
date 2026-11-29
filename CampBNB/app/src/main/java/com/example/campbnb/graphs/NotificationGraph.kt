@@ -28,6 +28,8 @@ import com.example.campbnb.models.BookingCardData
 import com.example.campbnb.models.ReservationStatus
 import com.example.campbnb.models.UserModel
 import com.example.campbnb.ui.inbox.CorrespondenceTabs
+import com.example.campbnb.ui.components.campsiteLabelOf
+import com.example.campbnb.ui.components.describeLotteryEntryStatus
 import com.example.campbnb.ui.components.unresolvableProfileLabel
 import com.example.campbnb.ui.screens.BookingTab
 import com.example.campbnb.ui.screens.BookingsScreen
@@ -81,6 +83,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
     notifRepo: NotificationRepository,
     reservationRepo: ReservationRepository,
     campsiteRepo: CampsiteRepository,
+    lotteryRepo: LotteryRepository,
 
     userControl: UserController,
     notifControl: NotificationController,
@@ -89,11 +92,6 @@ fun NavGraphBuilder.CorrespondenceGraph(
     userModel: UserModel,
 
     onNavBack: () -> Unit,
-    // The notice bridges run on the same navigation that [navToNotif] and [navToReservations]
-    // use, so the pop that clears a bridge's own frame must be asked of that same navigation —
-    // under the home bar the back CONTROLS move on the bar's graph while the bridge's frame
-    // sits on the app's, and one callback cannot serve both.
-    popNoticeFrame: () -> Unit = onNavBack,
     navToNotif: (screen: Screen) -> Unit,
     navToReservations: () -> Unit,
     navToLotteryMon: () -> Unit,
@@ -153,14 +151,14 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 onNavToNotif = navToNotif,
                 deleteNotice = removeNotice,
                 unresolvedProfileText = unresolvedProfileText,
+                userController = userControl,
+                savedUsers = userModel,
                 openChatHere = openChatHere,
                 chatOpenFor = chatOpenFor
             )
         }
 
         composable<Screen.Bookings> {
-            val lotteryRepo = remember { LotteryRepository() }
-
             val lotteryModel = remember { LotteryModel() }
 
             val lotteryController = remember {
@@ -303,11 +301,11 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                 }
 
                                 confirmedBookings = confirmedReservations.map { reservation ->
-                                    val campsiteName = allCampsites
-                                        .firstOrNull {
+                                    val campsiteName = campsiteLabelOf(
+                                        allCampsites.firstOrNull {
                                             it.id == reservation.campsiteId
                                         }
-                                        ?.campName ?: "Campsite"
+                                    )
 
                                     BookingCardData(
                                         id = reservation.lotteryEntryId,
@@ -323,11 +321,11 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                 }
 
                                 pastBookings = pastReservations.map { reservation ->
-                                    val campsiteName = allCampsites
-                                        .firstOrNull {
+                                    val campsiteName = campsiteLabelOf(
+                                        allCampsites.firstOrNull {
                                             it.id == reservation.campsiteId
                                         }
-                                        ?.campName ?: "Campsite"
+                                    )
 
                                     BookingCardData(
                                         id = reservation.lotteryEntryId,
@@ -391,24 +389,22 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                                     }
 
                                                     val campsiteNames = lottery.campsiteIds
-                                                        .mapNotNull { campsiteId ->
-                                                            allCampsites.firstOrNull {
-                                                                it.id == campsiteId
-                                                            }?.campName
-                                                        }
-                                                        .ifEmpty {
-                                                            listOf("Campsite")
+                                                        .map { campsiteId ->
+                                                            campsiteLabelOf(
+                                                                allCampsites.firstOrNull {
+                                                                    it.id == campsiteId
+                                                                }
+                                                            )
                                                         }
 
+                                                    // Which states get a card at all stays this
+                                                    // listing's decision; the words are the app's
+                                                    // own, spelled once.
                                                     val cardStatus = when (entry.status) {
-                                                        LotteryEntryStatus.WAITING_FOR_DRAW ->
-                                                            "Waiting for draw"
-
-                                                        LotteryEntryStatus.WON_AWAITING_RESPONSE ->
-                                                            "Won — response needed"
-
+                                                        LotteryEntryStatus.WAITING_FOR_DRAW,
+                                                        LotteryEntryStatus.WON_AWAITING_RESPONSE,
                                                         LotteryEntryStatus.ACCEPTED ->
-                                                            "Select dates"
+                                                            describeLotteryEntryStatus(entry.status)
 
                                                         else -> null
                                                     }
@@ -980,6 +976,8 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 onNavToNotif = navToNotif,
                 deleteNotice = removeNotice,
                 unresolvedProfileText = unresolvedProfileText,
+                userController = userControl,
+                savedUsers = userModel,
                 openChatHere = openChatHere,
                 chatOpenFor = chatOpenFor
             )
@@ -997,28 +995,11 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 onNavToNotif = navToNotif,
                 deleteNotice = removeNotice,
                 unresolvedProfileText = unresolvedProfileText,
+                userController = userControl,
+                savedUsers = userModel,
                 openChatHere = openChatHere,
                 chatOpenFor = chatOpenFor
             )
-        }
-
-
-        // Tapping a RESERVATION-type notification opens the reservations view. The
-        // bridge pops its own frame before the push: a frame left on the stack — even
-        // this invisible typed one — would otherwise keep it under the reservations
-        // screen, and the first back press would land on it instead of the view the
-        // notification was tapped from. The pop is asked of the SAME navigation the
-        // pending frame was pushed onto ([navToNotif]'s), not of [onNavBack]: under
-        // the home bar the back controls move on the bar's own graph, and popping
-        // there left the typed frame on the app's stack between Home and the
-        // reservations view — the reported back-button extra press. Naming the live
-        // Home frame with a typed popUpTo could not work either (Home is a
-        // parameterized route; the pop matched nothing and emptied the stack).
-        composable<Screen.NotifReservations> {
-            LaunchedEffect(Unit) {
-                popNoticeFrame()
-                navToReservations()
-            }
         }
 
 
@@ -1031,6 +1012,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
             InvitationDestination(
                 viewerId = userId,
                 notificationController = notifControl,
+                lotteryRepository = lotteryRepo,
                 navToLotteryMon = navToLotteryMon,
                 navToReservations = navToReservations,
                 goToReservations = goToReservations,
@@ -1052,7 +1034,9 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 onNavToNotif = navToNotif,
                 openReservationId = reservationID,
                 deleteNotice = removeNotice,
-                unresolvedProfileText = unresolvedProfileText
+                unresolvedProfileText = unresolvedProfileText,
+                userController = userControl,
+                savedUsers = userModel
             )
         }
     }

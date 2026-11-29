@@ -232,8 +232,10 @@ class LotteryInvitationsTest {
         assertEquals("This lottery does not invite you", model.statusMessage)
     }
 
-    /** A joining owner only ADDS: the lottery keeps every campsite it already covers,
-     * its primary owner, and every parameter, and gains the editor's selection. */
+    /** A joining owner has a say about their OWN campsites only: the lottery keeps every
+     * campsite it already covers that the editor does not own, its primary owner, and
+     * every parameter, and the editor's own campsites end up exactly as they left them
+     * checked — an unchecked one of their own is taken out. */
     @Test
     fun a_joining_owner_edit_keeps_other_owners_campsites() {
         val repository = mockk<LotteryRepository>()
@@ -275,16 +277,19 @@ class LotteryInvitationsTest {
             onFailure = {}
         )
 
-        assertEquals(listOf("camp-one", "own-one", "own-two"), saved.captured.campsiteIds)
+        // The editor left "own-one" unchecked, so it is out; "camp-one" belongs to the
+        // lottery's primary owner and stays.
+        assertEquals(listOf("camp-one", "own-two"), saved.captured.campsiteIds)
         assertEquals(lottery.id, saved.captured.id)
         assertEquals(listOf("co-1"), saved.captured.joinedOwnerIds)
         assertEquals(lottery.numberOfWinners, saved.captured.numberOfWinners)
     }
 
-    /** Checking nothing changes nothing: a joining owner cannot take a campsite out, and
-     * no second lottery is written. */
+    /** Checking nothing takes their own out: an invited owner may remove a campsite of
+     * their own, and nothing else about the lottery changes — no second lottery is
+     * written and the primary owner's campsite stays. */
     @Test
-    fun a_joining_owner_cannot_take_a_campsite_out() {
+    fun a_joining_owner_takes_their_own_campsite_out() {
         val repository = mockk<LotteryRepository>()
         val notifications = mockk<NotificationController>(relaxed = true)
         val controller = controllerOn(repository, notifications)
@@ -321,7 +326,7 @@ class LotteryInvitationsTest {
             onFailure = {}
         )
 
-        assertEquals(listOf("camp-one", "own-one"), saved.captured.campsiteIds)
+        assertEquals(listOf("camp-one"), saved.captured.campsiteIds)
         assertEquals(lottery.ownerId, saved.captured.ownerId)
     }
 
