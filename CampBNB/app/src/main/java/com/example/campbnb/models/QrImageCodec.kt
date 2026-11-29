@@ -3,24 +3,46 @@ package com.example.campbnb.models
 // AI-assisted (US 01.05.02 and US 01.12.01, QR image files and their reader): written by Qwen 3.8 Flash
 // IQ1_M.
 
-import io.github.kamilkrzywanski.barleader.BarcodeReader
-import io.github.kamilkrzywanski.barleader.QrCode as BarleaderQrCode
-import io.github.kamilkrzywanski.barleader.QrOptions
-import io.github.kamilkrzywanski.barleader.ReadOptions
-import io.github.kamilkrzywanski.barleader.Symbology
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.LuminanceSource
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.NotFoundException
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.WriterException
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.google.zxing.qrcode.encoder.ByteMatrix
+import com.google.zxing.qrcode.encoder.Encoder
 import javax.imageio.ImageIO
 
 /**
- * The real image codec for CampBNB codes, on Barleader (a pure-Java barcode library
- * whose reader path is a port of zxing-cpp) and the JDK's own image codecs. One
- * direction writes the actual picture of a code (the module grid that encodes its
- * text, as a PNG file's bytes), assembled from the grid itself so it runs where the
- * device has no java.awt; the other reads the text out of a real image file, the way
- * the app's scanner must when a camera hands it an image instead of text. The read
- * half uses the JDK's image codec and only runs on the JVM host.
+ * The real image codec for CampBNB codes, on ZXing's own Java library and the JDK's
+ * image codecs. One direction writes the actual picture of a code (the module grid that
+ * encodes its text, as a PNG file's bytes), assembled from the grid itself so it runs
+ * where the device has no java.awt; the other reads the text out of a real image file,
+ * the way the app's scanner must when a camera hands it an image instead of text.
+ *
+ * The library is ZXing rather than the barcode library this app used to sit on, and that
+ * is not a style choice: the other library pins every character set it may need to spell
+ * a code's text at the moment its classes are first loaded, and a device's runtime carries
+ * fewer of them than the JDK does, so on a device that read ended in an initializer error
+ * before it ever answered — the scanner never read anything. ZXing's QR text builder is a
+ * plain character buffer, and the only character sets it can ask for live in a method
+ * reached for codes that name a character set (ECI codes), which nothing here writes. So
+ * the same encode and the same read run on both hosts, and the JVM test host can drive
+ * either end.
  */
 
 private val qrImageModulePixels = 8
+
+// The light margin drawn around a code's grid, in modules. The encoder answers the grid
+// alone, so the margin is this app's to draw; four modules is the width the format's own
+// specification names, and it is what lets a scanner tell a code's edge from whatever the
+// camera or a printed card puts next to it.
+private val qrImageQuietZoneModules = 4
 
 /**
  * The bytes of the real PNG image of this code: a black-and-white module grid any
@@ -33,24 +55,39 @@ private val qrImageModulePixels = 8
  * @return The PNG file bytes of the drawn code.
  */
 fun qrImageFileBytes(qrCode: QRCode): ByteArray {
-    val symbol = BarleaderQrCode.encode(qrCode.payload(), QrOptions.defaults())
-    return pngBytesOf(symbol)
+    val grid = qrModuleGridOf(qrCode.payload()) ?: return ByteArray(0)
+    return pngBytesOf(grid)
+}
+
+/**
+ * The module grid that encodes this text: the library answers the grid itself, with no
+ * margin and no pixels, because a code's picture IS its grid and everything else is
+ * drawn here. Text that the encoder cannot encode at all answers with no grid, and the
+ * caller writes an empty file rather than inventing a picture.
+ *
+ * @param payload The text to encode.
+ * @return The module grid, or null when the text names no code.
+ */
+private fun qrModuleGridOf(payload: String): ByteMatrix? = try {
+    Encoder.encode(payload, ErrorCorrectionLevel.M).matrix
+} catch (willNotEncode: WriterException) {
+    null
 }
 
 /**
  * The PNG bytes of a code's module grid, written without any image class: a code's
- * picture truly is its grid (a module is dark or light), and Barleader keeps that
- * grid in [symbol] through its size and [isDark], so the picture is assembled here
- * one byte at a time. Each module is a square of qrImageModulePixels, ringed by a
- * quiet zone of light modules so any scanner can locate the code; the rows are then
- * written as a PNG file's own chunks, with the image bytes carried in zlib stored
+ * picture truly is its grid (a module is dark or light), and the encoder keeps that
+ * grid in [grid] through its width and [get], so the picture is assembled here
+ * one byte at a time. Each module is a square of qrImageModulePixels, ringed by
+ * qrImageQuietZoneModules light modules so any scanner can locate the code; the rows are
+ * then written as a PNG file's own chunks, with the image bytes carried in zlib stored
  * blocks, which every PNG reader must accept and which need no compressor here.
  *
- * @param symbol The encoded code whose grid to draw.
+ * @param grid The encoded code's module grid.
  * @return The PNG file bytes of the drawn code.
  */
-private fun pngBytesOf(symbol: BarleaderQrCode): ByteArray {
-    val side = (symbol.size() + 2 * BarleaderQrCode.QUIET_ZONE) * qrImageModulePixels
+private fun pngBytesOf(grid: ByteMatrix): ByteArray {
+    val side = (grid.width + 2 * qrImageQuietZoneModules) * qrImageModulePixels
 
     // The image before it is wrapped: each scanline carries a filter byte 0 (none)
     // before its row of three-byte RGB pixels, black for a dark module and white
@@ -63,10 +100,10 @@ private fun pngBytesOf(symbol: BarleaderQrCode): ByteArray {
         at += 1
         var column = 0
         while (column < side) {
-            val x = column / qrImageModulePixels - BarleaderQrCode.QUIET_ZONE
-            val y = row / qrImageModulePixels - BarleaderQrCode.QUIET_ZONE
-            val inside = x >= 0 && x < symbol.size() && y >= 0 && y < symbol.size()
-            val shade = if (inside && symbol.isDark(y, x)) 0.toByte() else 0xFF.toByte()
+            val x = column / qrImageModulePixels - qrImageQuietZoneModules
+            val y = row / qrImageModulePixels - qrImageQuietZoneModules
+            val inside = x >= 0 && x < grid.width && y >= 0 && y < grid.height
+            val shade = if (inside && grid.get(x, y) == 1.toByte()) 0.toByte() else 0xFF.toByte()
             var channel = 0
             while (channel < 3) {
                 raw[at] = shade
@@ -269,16 +306,43 @@ fun qrTextOfFramePixels(framePixels: ByteArray, frameWidth: Int, frameHeight: In
     if (frameWidth <= 0 || frameHeight <= 0 || framePixels.size < frameWidth * frameHeight) {
         return null
     }
-    val hits = BarcodeReader.sequential().read(
-        framePixels,
-        frameWidth,
-        frameHeight,
-        ReadOptions.fast().symbologies(Symbology.QR_CODE)
+    // The reader's own source wants EXACTLY width*height bytes, so a plane that carries
+    // more than the frame it is named for is cut to it first.
+    val greyPlane =
+        if (framePixels.size == frameWidth * frameHeight) {
+            framePixels
+        } else {
+            sliceOf(framePixels, 0, frameWidth * frameHeight)
+        }
+    return qrTextOfLuminance(
+        PlanarYUVLuminanceSource(greyPlane, frameWidth, frameHeight, 0, 0, frameWidth, frameHeight, false)
     )
-    if (hits.isEmpty()) {
-        return null
-    }
-    return hits[0].text()
+}
+
+/**
+ * The hints the reader is asked with: QR only, and the detector left to look as hard
+ * as it likes. Naming the one symbology is not decoration — a frame that holds no code
+ * must answer with nothing, and a reader left open to every symbology will answer a
+ * garbled frame as some other barcode.
+ */
+private val qrOnlyHints: Map<DecodeHintType, Any?> = mapOf(
+    DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+    DecodeHintType.TRY_HARDER to true,
+)
+
+/**
+ * The text of the code one luminance plane holds, or nothing when it names none. Both
+ * read paths join here, past the point where pixels have already been turned into a
+ * reader's own source. Finding no code is the reader's own exception, and it answers
+ * the same null as an unscannable input elsewhere in this app.
+ *
+ * @param luminance The pixels, in the reader's own source shape.
+ * @return The text the code holds, or null when there is none.
+ */
+private fun qrTextOfLuminance(luminance: LuminanceSource): String? = try {
+    MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(luminance)), qrOnlyHints).text
+} catch (noCode: NotFoundException) {
+    null
 }
 
 /**
@@ -304,12 +368,32 @@ fun qrTextOfImageFile(imageFilePath: String): String? {
     if (picture == null) {
         return null
     }
-    val hits = BarcodeReader.sequential().read(
-        picture,
-        ReadOptions.fast().symbologies(Symbology.QR_CODE)
-    )
-    if (hits.isEmpty()) {
+    if (picture.width <= 0 || picture.height <= 0) {
         return null
     }
-    return hits[0].text()
+    return qrTextOfLuminance(
+        RGBLuminanceSource(picture.width, picture.height, rgbPixelsOf(picture))
+    )
+}
+
+/**
+ * The pixels of a decoded picture, in the flat row-after-row shape the reader's colour
+ * source takes. Only the file path needs one: the frame path hands over a grey plane
+ * directly and never builds a picture.
+ *
+ * @param picture The decoded picture.
+ * @return Its pixels as colour integers, row after row.
+ */
+private fun rgbPixelsOf(picture: java.awt.image.BufferedImage): IntArray {
+    val width = picture.width
+    val height = picture.height
+    val pixels = IntArray(width * height)
+    var at = 0
+    for (row in 0 until height) {
+        for (column in 0 until width) {
+            pixels[at] = picture.getRGB(column, row)
+            at += 1
+        }
+    }
+    return pixels
 }

@@ -515,11 +515,13 @@ fun qrImageFileBytes(qrCode: QRCode): ByteArray          // the real PNG bytes o
 fun qrTextOfImageFile(imageFilePath: String): String?    // first QR's text in the picture at that path
 fun qrTextOfFramePixels(framePixels: ByteArray, frameWidth: Int, frameHeight: Int): String?  // first QR's text in a frame's grey pixels
 ```
-- Write path (pure Kotlin, runs anywhere): the code is encoded with Barleader
-  (`BarleaderQrCode.encode(payload, QrOptions.defaults())`) and its module grid is drawn
-  straight into PNG bytes: an RGB 8-bit PNG, each module a `qrImageModulePixels`(=8)
-  pixel square, ringed by Barleader's static `QUIET_ZONE` of light modules;
-  side = `(symbol.size() + 2*QUIET_ZONE) * 8`; scanlines carry filter byte 0; the image
+- Write path (pure Kotlin, runs anywhere): the code is encoded with ZXing's own QR text
+  builder (`com.google.zxing.qrcode.encoder.Encoder.encode(payload, ErrorCorrectionLevel.M)`)
+  and its module grid is drawn straight into PNG bytes: an RGB 8-bit PNG, each module a
+  `qrImageModulePixels`(=8) pixel square, ringed by `qrImageQuietZoneModules`(=4) light
+  modules (the encoder answers the grid ALONE, so the margin is this app's to draw — four
+  modules is the width the format's own specification names);
+  side = `(grid.width + 2*4) * 8`; scanlines carry filter byte 0; the image
   bytes are zlib STORED blocks (≤65535 bytes each, header `0x78 0x01`, length+complement
   per block, Adler-32 modulus 65521), split into IDAT chunks of ≤65535 data bytes, each
   chunk CRC'd OVER ITS TYPE CHARACTERS PLUS ITS DATA (polynomial 0xEDB88320 reflected) —
@@ -529,24 +531,32 @@ fun qrTextOfFramePixels(framePixels: ByteArray, frameWidth: Int, frameHeight: In
 - Read path (`qrTextOfImageFile`) uses the JDK image codecs and ONLY RUNS ON THE JVM TEST
   HOST (the Android runtime has no java.awt — this is why the write path avoids image classes).
   There is no separate bytes-taking entry point: the file path reads its own bytes and decodes
-  in one step, so nothing in this app hands raw picture bytes to a reader.
+  in one step, so nothing in this app hands raw picture bytes to a reader. Both read paths
+  join at one private entry that takes the reader's own luminance plane and answers the code's
+  text or `null`; finding no code is the reader's own `NotFoundException`, caught there and
+  answered as the same `null` an unscannable input gets elsewhere.
 - FRAME read path (`qrTextOfFramePixels`) needs NO image codec and RUNS ON THE DEVICE too:
-  Barleader's own raw-buffer entry `BarcodeReader.read(byte[], int, int, ReadOptions)` takes
-  the flat grey pixels plus the frame's width THEN height — the two are not interchangeable,
-  a swapped size does not decode. Guard first: `frameWidth <= 0 || frameHeight <= 0 ||
-  framePixels.size < frameWidth * frameHeight` → `null`; then the same
-  `ReadOptions.fast().symbologies(QR_CODE)` as the other read paths, and no hit → `null`.
+  the flat grey pixels plus the frame's width THEN height become a
+  `PlanarYUVLuminanceSource(byte[], width, height, 0, 0, width, height, false)`, which is
+  binarized and decoded — the two sizes are not interchangeable, a swapped size does not
+  decode. Guard first: `frameWidth <= 0 || frameHeight <= 0 ||
+  framePixels.size < frameWidth * frameHeight` → `null`; a plane that carries MORE than the
+  frame it is named for is cut to `width*height` first, because the source wants exactly that
+  many bytes. Both read paths are asked with the same hints: `POSSIBLE_FORMATS = [QR_CODE]`
+  and `TRY_HARDER`, and no code → `null`. Naming the one symbology is not decoration — a
+  reader left open to every symbology answers a garbled frame as some other barcode.
   The practical contract a test drives: grey pixels drawn from
-  `BarleaderQrCode.encode(payload, QrOptions.defaults())` (dark = `0`, light = `0xFF`, one
-  byte per pixel, rows packed, Barleader's `QUIET_ZONE` of light modules around the grid)
-  read back as `payload`; the drawn frame is deliberately NOT square (extra light columns
-  on the right) so a swapped size cannot pass by accident.
+  `Encoder.encode(payload, ErrorCorrectionLevel.M).matrix` (dark = `0`, light = `0xFF`, one
+  byte per pixel, rows packed, 4 light modules around the grid) read back as `payload`; the
+  drawn frame is deliberately NOT square (extra light columns on the right) so a swapped size
+  cannot pass by accident.
 - The practical contract a test drives is the ROUND TRIP: write `qrImageFileBytes(code)` to a
   real file, then `qrTextOfImageFile(thatPath) == code.payload()`, plus `null` for a file that
   is not a picture, a missing file, and a PNG signature over bytes too short to hold an image.
   The byte-level detail above is the format's derivation, not required assertions.
-- Grid note for anyone hand-checking a symbol: `isDark(y, x)` is the order that scans
-  rows; a transposed grid does not decode.
+- Grid note for anyone hand-checking a symbol: the grid's own `get(x, y)` names COLUMN
+  then ROW — the opposite of the row-then-column order a reader of the grid would assume;
+  a transposed grid does not decode.
 
 ## Reservation CSV — text, bytes and file naming
 

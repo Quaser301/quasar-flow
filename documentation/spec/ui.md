@@ -142,9 +142,15 @@ the adapter is built from: `androidx.camera.core.ImageAnalysis.Builder().build()
 `ImageAnalysis.Analyzer` interface (`analyze(ImageProxy)`), `ImageProxy.imagePlanes`
 /`width`/`height`, and the planes themselves through `androidx.camera.common.ImagePlane`
 (`buffer`, `rowStride`, `pixelStride`) — which is why `androidx.camera:camera-common:1.7.0`
-is now a dependency: those plane types are NOT in camera-core. Barleader's reader also
-takes a raw buffer: `BarcodeReader.read(byte[], int, int, ReadOptions)` (width then
-height) is accepted, so pixels can be read with no image codec at all. What still does
+is now a dependency: those plane types are NOT in camera-core. ZXing's reader also
+takes a raw buffer: `PlanarYUVLuminanceSource(byte[], width, height, 0, 0, width, height,
+false)` fed to `HybridBinarizer` and `MultiFormatReader.decode(BinaryBitmap, hints)` (width
+then height) is accepted, so pixels can be read with no image codec at all. The barcode
+library this app used to sit on is NOT a dependency any more, and that is not a style
+choice: its reader pins every character set it may need to spell a code's text at the
+moment its classes are first loaded, and a device's runtime carries fewer of them than the
+JDK does, so on a device that read ended in an initializer error before it ever answered a
+frame — the scanner never read anything. What still does
 NOT resolve: a frame as the BYTES OF AN ENCODED PICTURE — that needs `javax.imageio`
 over `java.awt`, which is not on the device runtime. There is therefore no frame-as-picture-bytes
 entry point in this app at all: the only picture-bytes reader is models.md's file path, which

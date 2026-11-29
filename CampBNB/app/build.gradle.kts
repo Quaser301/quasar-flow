@@ -68,7 +68,7 @@ dependencies {
     implementation(libs.androidx.camera.viewfinder.view)
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
-    implementation("io.github.kamilkrzywanski:barleader:0.3.0")
+    implementation("com.google.zxing:core:3.5.4")
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

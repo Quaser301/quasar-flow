@@ -23,8 +23,8 @@ import com.example.campbnb.models.qrTextOfFramePixels
  * the `ImageAnalysis.Analyzer` interface, an `ImageProxy` with `imagePlanes`/`width`/`height`,
  * and the planes themselves through `androidx.camera.common.ImagePlane` (`buffer`, `rowStride`,
  * `pixelStride`) — which is why that package is a dependency: those plane types are NOT in
- * camera-core. Barleader's reader also takes a raw buffer, so pixels can be read with no image
- * codec at all. What does NOT resolve: a frame as the BYTES OF AN ENCODED PICTURE — that needs
+ * camera-core. The reader this app now uses takes a raw buffer too (its own luminance source
+ * is built from the grey pixels), so pixels can be read with no image codec at all. What does NOT resolve: a frame as the BYTES OF AN ENCODED PICTURE — that needs
  * `javax.imageio` over `java.awt`, which is not on the device runtime — so no frame is ever
  * handed around as a picture file here, and `ImageProcessor.Builder` is not a thing that can be
  * built (`ImageProcessor` is an interface with only `process(Request)`). `setAnalyzer` takes a

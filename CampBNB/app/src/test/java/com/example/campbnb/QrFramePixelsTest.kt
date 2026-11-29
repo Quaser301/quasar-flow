@@ -13,8 +13,8 @@ package com.example.campbnb
 
 import com.example.campbnb.models.QRCode
 import com.example.campbnb.models.qrTextOfFramePixels
-import io.github.kamilkrzywanski.barleader.QrCode
-import io.github.kamilkrzywanski.barleader.QrOptions
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.google.zxing.qrcode.encoder.Encoder
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -25,11 +25,11 @@ class QrFramePixelsTest {
     /** The grey pixels of a drawn code, row after row, with extra light columns on the
      *  right so the frame is wider than it is tall. */
     private class GreyFrameOfCode(private val payload: String) {
-        val symbol = QrCode.encode(payload, QrOptions.defaults())
-        val quiet = QrCode.QUIET_ZONE
+        val grid = Encoder.encode(payload, ErrorCorrectionLevel.M).matrix
+        val quiet = 4
         val modulePixels = 8
-        val frameWidth = (symbol.size() + 2 * quiet) * modulePixels + 3 * modulePixels
-        val frameHeight = (symbol.size() + 2 * quiet) * modulePixels
+        val frameWidth = (grid.width + 2 * quiet) * modulePixels + 3 * modulePixels
+        val frameHeight = (grid.height + 2 * quiet) * modulePixels
 
         val framePixels: ByteArray = run {
             val pixels = ByteArray(frameWidth * frameHeight)
@@ -40,8 +40,8 @@ class QrFramePixelsTest {
                 while (column < frameWidth) {
                     val x = column / modulePixels - quiet
                     val y = row / modulePixels - quiet
-                    val inside = x >= 0 && x < symbol.size() && y >= 0 && y < symbol.size()
-                    if (inside && symbol.isDark(y, x)) {
+                    val inside = x >= 0 && x < grid.width && y >= 0 && y < grid.height
+                    if (inside && grid.get(x, y) == 1.toByte()) {
                         pixels[row * frameWidth + column] = 0.toByte()
                     }
                     column += 1
