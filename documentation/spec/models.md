@@ -399,6 +399,37 @@ fun formatDistance(km: Double): String                     // "850 m" / "4.3 km"
 - `formatDistance` switches at 1 km (metres, rounded), at 10 km (one decimal in km), and
   rounds whole km beyond that.
 
+## Entrant reservation history — the pure halves of an entrant's stays (US 01.07.01, main's PR #176)
+
+```kotlin
+enum class ReservationHistoryTab { ACTIVE, PAST }
+enum class PastReason { CANCELLED, REJECTED, COMPLETED }
+
+fun isActiveReservation(reservation: ReservationModel, today: String = DateUtils.today()): Boolean
+fun reservationsForTab(all: List<ReservationModel>, tab: ReservationHistoryTab,
+                       today: String = DateUtils.today()): List<ReservationModel>
+fun pastReasonOf(reservation: ReservationModel): PastReason
+```
+
+All PURE and unit-reachable (build `ReservationModel`s per the Entities section); `today`
+defaults to `DateUtils.today()` and every test passes it explicitly so nothing here reads a
+device clock.
+
+- `isActiveReservation`: live means PENDING or ACTIVE AND `endDate >= today` — a comparison
+  over the stored `yyyy-MM-dd` text, so it is the same lexicographic order the date seams use.
+  Cancelled, rejected and ended reservations are not live, and only a live one can be cancelled.
+- `reservationsForTab`: ACTIVE → the live ones sorted by `startDate` (soonest start first);
+  PAST → everything else, sorted by `endDate` DESCENDING (most recently ended first). The
+  boundary is the same predicate as above, so a record is in exactly one tab.
+- `pastReasonOf`: CANCELLED→`CANCELLED`, REJECTED→`REJECTED`, and PAST, PENDING or ACTIVE all
+  →`COMPLETED` — a PENDING/ACTIVE record whose dates have run out counts as completed, which is
+  why the reason is derived from the status and not stored.
+
+**NOT WIRED**: this surface is main's and no graph or screen calls it yet — the app's entrant
+stays are still the Bookings screen (app.md's `Screen.Bookings` node). It is kept, not deleted,
+and the app's own `ReservationsTab { ACTIVE, LOTTERY, PAST }` enum lives on the ui side (ui.md),
+not here.
+
 ## QR codes — the entity, the codec, and reading scanned text
 
 ```kotlin

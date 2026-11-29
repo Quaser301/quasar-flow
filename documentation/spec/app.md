@@ -741,8 +741,13 @@ arrives during sign-in waits for the same reason. The screens it can queue, and 
   kept decided the landing — the reported landing back at Home. Naming the destination
   directly is what makes the back press that undoes a notice tap a single press landing
   on the tab the notice was tapped from, exactly like moving between any two other tabs.
-  The `onNavBack` the graph still takes serves the other composables. `Screen.Reservations`
-  is the `ReservationGraph` start at both mounts; the graph's `navToReservations()` = PLAIN
+  The `onNavBack` the graph still takes serves the other composables. WHICH screen that move
+  names follows the live view (US 01.07.01, PR #176): an entrant's stays are the Bookings tab,
+  an owner's are the reservations view — both `navToReservations` and `goToReservations` are
+  `bar.navigate(if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations)`
+  under the HOME mount (`bar` is the nested `homeNav`, so the move is one tab hop on the bar)
+  and the same choice on the app's own `nav` at the app-level mount. `Screen.Reservations` is
+  the `ReservationGraph` start at both mounts; the graph's own `navToReservations()` = PLAIN
   `nav.navigate(Screen.Reservations)` (no popUpTo at all, `launchSingleTop` still unused)
   remains for the WIN/INVITE and chat paths that reach the reservations view from a frame
   that DOES stay on the stack.
@@ -754,10 +759,10 @@ arrives during sign-in waits for the same reason. The screens it can queue, and 
   viewerId, onSuccess = navToLotteryMon)` — the root's callback is PLAIN
   `nav.navigate(Screen.LotteryMonitor)` (the panel builds its own fresh
   `LotteryModel`/`LotteryRepository`/`LotteryController` with the wall-clock `nowProvider`
-  to run the accept); `Not now` → `goToReservations` (the root: plain
-  `nav.navigate(Screen.Reservations)`); already joined / resolved / not invited — so EVERY
-  WIN-notice tap — keeps running `navToReservations` (the root: plain
-  `nav.navigate(Screen.Reservations)`). Exact panel copy: header `Lottery Invitation`, body
+  to run the accept); `Not now` → `goToReservations` (the root: the role choice above, so an
+  entrant lands on the Bookings tab and an owner on the reservations view); already joined /
+  resolved / not invited — so EVERY WIN-notice tap — keeps running `navToReservations` (the
+  root: the same role choice). Exact panel copy: header `Lottery Invitation`, body
   `You were invited to join this lottery. Accept to see it in your list and add your own
   campsites.`, buttons `Accept invitation` / `Not now` — integration copy, NOT unit
   assertions.

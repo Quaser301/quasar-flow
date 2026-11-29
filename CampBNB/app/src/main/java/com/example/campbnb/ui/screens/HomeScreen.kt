@@ -41,7 +41,7 @@ data class HomeTab(val label: String, val destination: Screen)
 fun tabsFor(role: UserRole): List<HomeTab> = when (role) {
     UserRole.CAMPER -> listOf(
         HomeTab("Explore", Screen.Explore),
-        HomeTab("Bookings", Screen.Bookings),
+        HomeTab("Reservations", Screen.Bookings),
         HomeTab("Inbox", Screen.Inbox),
         HomeTab("Profile", Screen.Profile)
     )

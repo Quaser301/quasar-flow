@@ -218,7 +218,7 @@ data class HomeTab(val label: String, val destination: Screen)
 fun tabsFor(role: UserRole): List<HomeTab>
 ```
 `tabsFor` is PURE and unit-reachable — exact display order and labels:
-- CAMPER: Explore(`Screen.Explore`), Bookings(`Screen.Bookings`), Inbox(`Screen.Inbox`),
+- CAMPER: Explore(`Screen.Explore`), Reservations(`Screen.Bookings`), Inbox(`Screen.Inbox`),
   Profile(`Screen.Profile`).
 - OWNER: Explore, My Campsites(`Screen.MyCampsites`), Inbox(`Screen.Inbox`), Profile.
 - ADMIN: Explore, Inbox(`Screen.Messages`), Reports(`Screen.Reports`), Images(`Screen.AdminImages`),
@@ -229,7 +229,9 @@ correspondence tab to "Inbox" while pointing it at the MESSAGES screen): the adm
 carries ONE correspondence tab that opens `Screen.Messages`, and the `Screen.Inbox` screen is
 reached from inside the correspondence view's own tabs, not from the bar. The branch had two
 separate correspondence tabs (Messages→`Screen.Messages`, Inbox→`Screen.Inbox`); main's naming
-won that choice.
+won that choice. PR #176 renamed the camper's tab to "Reservations" while it still
+opens the `Screen.Bookings` screen — the label is what an entrant reads, the screen is
+unchanged, and no route moved.
 Explore is always FIRST. A tab's `destination` is the `Screen` route its content registers
 under Home's nested graph (app.md says which nodes live there) — the bar moves on that
 nested graph, never the app's, and there is no separate destination enum any more: the
@@ -759,6 +761,56 @@ JVM target. The PURE half of it — every geometry and GeoJSON rule — lives in
 The manifest carries the two location permissions and `INTERNET` alongside the app's own
 `campbnb`/`CAMPBNB` scheme registration — both halves of that file are main's and ours, and
 neither replaced the other.
+
+### ui.screens — the entrant's stays surface (EntrantReservationScreen.kt, US 01.07.01, main's PR #176)
+
+```kotlin
+enum class ReservationsTab { ACTIVE, LOTTERY, PAST }
+
+@Composable
+fun EntrantReservationScreen(
+    activeReservations: List<ReservationModel>,
+    pastReservations: List<ReservationModel>,
+    lotteryEntries: List<BookingCardData>,
+    campsitesById: Map<String, Campsite>,
+    selectedTab: ReservationsTab,
+    onTabSelected: (ReservationsTab) -> Unit,
+    selected: ReservationModel?,
+    onSelect: (ReservationModel) -> Unit,
+    onCloseDetails: () -> Unit,
+    onCancelConfirmed: (ReservationModel) -> Unit,
+    cancelling: Boolean,
+    onMessageOwner: (String) -> Unit,
+    onAcceptWin: (BookingCardData) -> Unit = {},
+    onDeclineWin: (BookingCardData) -> Unit = {},
+    onSelectDates: (BookingCardData) -> Unit = {}
+)
+```
+
+**NOT WIRED**: no graph or screen calls this yet (models.md says the same for its model half) —
+the app's entrant stays are still the Bookings screen. It is kept, not deleted. The contract
+below is what the file does, so a later wiring has something truthful to write against.
+
+- The screen only DRAWS what it is handed; the caller owns loading, cancelling and the lottery
+  actions. `selectedTab` picks the section (`onTabSelected` mutates the caller's state); `selected`
+  picks list-vs-details, and the system back button closes the details first (`BackHandler`
+  enabled only while details are open, running `onCloseDetails`) exactly like the screen's own
+  button. `cancelling` disables the "Cancel reservation" button while a cancel is being saved,
+  and `onCancelConfirmed` runs only after the pop-up confirms.
+- The three sections are Active, Lottery and Past; the lists arrive already filtered and sorted
+  by models.md's `reservationsForTab`.
+- Names come from `campsitesById`; the file's own `Campsite?.displayName()` answers
+  `"Campsite name unavailable"` for no record or a nameless one — a THIRD spelling beside
+  ui.components' `campsiteLabelOf` (`"(no name)"`/`"unknown campsite"`), recorded rather than
+  reconciled, since this surface draws nothing today.
+- Its date words are spelled in the file (`MMM d` and `MMM d, yyyy`), the locale PINNED to
+  `Locale.US` like the one date-words family and models.DateUtils — the app is a demo and
+  nothing here reads another device's month names. The range form (`"Jul 1 – Jul 3, 2026"`,
+  one year elided) has no equivalent in that family, so the format stays here; a date that
+  will not parse falls back to its own text rather than an invented one.
+- Status chips draw short register words (`Upcoming`/`Active`/`Cancelled`/`Rejected`/`Completed`)
+  from models.md's `isActiveReservation` and `pastReasonOf`, deliberately NOT ui.components'
+  `describeReservationStatus` row words — chips and rows are different registers.
 
 ### ui.theme, ui.booking — no test surface
 

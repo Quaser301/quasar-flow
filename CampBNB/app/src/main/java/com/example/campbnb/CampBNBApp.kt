@@ -303,9 +303,13 @@ fun CampBnbApp(
         // A notice that names the reservations view names the bar's own tab for
         // it: the tap is one move on the bar's navigation, exactly like moving
         // between any two other tabs, so the back press that undoes it is one
-        // press and lands on the tab the notice was tapped from.
+        // press and lands on the tab the notice was tapped from. Which tab that
+        // is follows the view the app is in: an entrant's stays are the Bookings
+        // tab, an owner's are the reservations view (US 01.07.01).
         navToReservations = {
-            bar.navigate(Screen.Reservations)
+            bar.navigate(
+                if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+            )
         },
         // The lottery monitor is not a bottom bar tab, so the bar's graph does
         // not register it; that one jump still goes on the app's navigation.
@@ -313,7 +317,9 @@ fun CampBnbApp(
             nav.navigate(Screen.LotteryMonitor)
         },
         goToReservations = {
-            bar.navigate(Screen.Reservations)
+            bar.navigate(
+                if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+            )
         },
 
         openChatHere = openChatHere,
