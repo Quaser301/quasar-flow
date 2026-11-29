@@ -679,7 +679,11 @@ lottery out of the model's list as well as out of the records). A card for a lot
 several owners' campsites) — also carries a `lottery_add_campsite` "Add Campsite" control
 that opens THAT lottery's details: adding one of their own campsites is the one thing a
 joined owner may do, and leaving "Create Lottery" as the only route made a second lottery
-next to the one they had joined. No other card state gets the control. The list screen also
+next to the one they had joined. The control is offered on the SAME rule the primary owner's
+campsite editing follows — only while the lottery's campsites can still be changed, i.e. while
+`Lottery.statusAt(now)` is BEFORE `BOOKING`; once the booking period has started the card
+stops offering it, so a joined owner is not shown a route to a form that will not take the
+change. No other card state gets the control. The list screen also
 answers a read that FAILED: while the model's `listReadFailure` (models.md — its own channel,
 kept apart from `statusMessage` for that reason) is not blank, its words are drawn in the
 form's error colour above the list under `lottery_list_read_failure`, so an owner whose

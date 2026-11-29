@@ -206,7 +206,15 @@ class LotteryMonitorActivity(
                             // may do is add one of their own campsites to THAT lottery, so the
                             // card offers it directly rather than leaving "Create Lottery" as
                             // the only route, which would start a second lottery.
-                            if (lottery.ownerId != resolvedOwnerId) {
+                            //
+                            // The campsites a lottery covers stop being changeable once its
+                            // booking period has started, which is where the primary owner's
+                            // own editing stops, so the joined owner's route to change them is
+                            // offered on that same rule rather than on every card.
+                            val campsitesStillChangeable =
+                                lotteryState != LotteryStatus.BOOKING &&
+                                        lotteryState != LotteryStatus.CLOSED
+                            if (lottery.ownerId != resolvedOwnerId && campsitesStillChangeable) {
                                 Button(
                                     onClick = { goToLotteryDetails(lottery) },
                                     modifier = Modifier.testTag("lottery_add_campsite").padding(start = 8.dp)
