@@ -13,6 +13,7 @@ import org.junit.Test
 /** A repository that keeps ratings in memory and never touches Firebase. */
 class FakeRatingRepository : CampsiteRepository() {
     val saved = mutableMapOf<String, Rating>()
+    val stayedIds = mutableSetOf<String>()
     var failSaves = false
 
     override fun getAll(onSuccess: (List<Campsite>) -> Unit, onFailure: (Exception) -> Unit) {
@@ -21,6 +22,14 @@ class FakeRatingRepository : CampsiteRepository() {
 
     override fun getAllRatings(onSuccess: (List<Rating>) -> Unit, onFailure: (Exception) -> Unit) {
         onSuccess(saved.values.toList())
+    }
+
+    override fun getStayedCampsiteIds(
+        userId: String,
+        onSuccess: (Set<String>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        onSuccess(stayedIds.toSet())
     }
 
     override fun saveRating(rating: Rating, onComplete: (Result<Exception?>) -> Unit) {
@@ -39,6 +48,7 @@ class CampsiteControllerRatingTest {
     fun saveRating_withValidStars_savesAndUpdatesModel() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
         CampsiteController(model, repo).saveRating("c1", "u1", 4)
         assertEquals(1, repo.saved.size)
         assertEquals(4, model.myRating("c1", "u1"))
@@ -49,6 +59,7 @@ class CampsiteControllerRatingTest {
     fun saveRating_again_replacesTheOldRating() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
         val controller = CampsiteController(model, repo)
         controller.saveRating("c1", "u1", 5)
         controller.saveRating("c1", "u1", 2)
@@ -62,6 +73,7 @@ class CampsiteControllerRatingTest {
     fun saveRating_fromTwoUsers_averagesBoth() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
         val controller = CampsiteController(model, repo)
         controller.saveRating("c1", "u1", 5)
         controller.saveRating("c1", "u2", 4)
@@ -73,6 +85,7 @@ class CampsiteControllerRatingTest {
     fun saveRating_withInvalidStars_isRejected() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
         val controller = CampsiteController(model, repo)
         controller.saveRating("c1", "u1", 0)
         controller.saveRating("c1", "u1", 6)
@@ -95,6 +108,7 @@ class CampsiteControllerRatingTest {
         val repo = FakeRatingRepository()
         repo.failSaves = true
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
         CampsiteController(model, repo).saveRating("c1", "u1", 4)
         assertEquals(0, model.ratingCount("c1"))
         assertEquals("Could not save your rating", model.statusMessage)
@@ -123,6 +137,7 @@ class CampsiteControllerRatingTest {
     fun saveRating_at_the_one_and_five_boundaries_is_valid() {
         val repo = FakeRatingRepository()
         val model = CampsiteModel()
+        model.setStayedCampsites(setOf("c1"))
         val controller = CampsiteController(model, repo)
         controller.saveRating("c1", "u-one", 1)
         controller.saveRating("c1", "u-five", 5)
