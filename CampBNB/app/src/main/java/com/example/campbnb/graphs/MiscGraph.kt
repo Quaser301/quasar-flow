@@ -158,11 +158,6 @@ fun NavGraphBuilder.MiscGraph(
         )
     }
 
-    // Tabs whose real screens do not exist yet.
-
-    composable<Screen.Reports> {
-        PlaceholderTab("Reports")
-    }
 
     // The phone's own camera opens a CampBNB code's link here: MainActivity has
     // already resolved the code's text into one of these routes and queued it on
