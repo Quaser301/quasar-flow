@@ -183,9 +183,14 @@ class ReservationControllerTest {
             )
         }
         every {
-            availability.getOpenDates(any(), any(), any())
+            availability.getOpenDatesForLottery(
+                any(),
+                any(),
+                any(),
+                any()
+            )
         } answers {
-            secondArg<(Set<String>) -> Unit>().invoke(
+            thirdArg<(Set<String>) -> Unit>().invoke(
                 setOf(
                     "2026-11-27",
                     "2026-11-28",
@@ -362,9 +367,14 @@ class ReservationControllerTest {
             )
         }
         every {
-            availability.getOpenDates(any(), any(), any())
+            availability.getOpenDatesForLottery(
+                any(),
+                any(),
+                any(),
+                any()
+            )
         } answers {
-            secondArg<(Set<String>) -> Unit>().invoke(
+            thirdArg<(Set<String>) -> Unit>().invoke(
                 setOf(
                     "2026-11-27",
                     "2026-11-28",
@@ -622,7 +632,7 @@ class ReservationControllerTest {
             )
         }
         every {
-            availability.getOpenDates(any(), capture(onOpenDates), any())
+            availability.getOpenDatesForLottery(any(), any(), capture(onOpenDates), any())
         } answers {
             onOpenDates.captured.invoke(setOf("2026-12-02", "2026-12-01"))
         }

@@ -126,13 +126,27 @@ document deserialized 653 times behind engines re-allocated on every read). No t
 ```kotlin
 class WriteEngine<T: Identifiable>(db: FirebaseFirestore, collectionName: String)
 fun save(item: T, onComplete: (Result<Exception?>) -> Unit)               // set at document key item.id
+fun create(item: T, onComplete: (Result<Exception?>) -> Unit)             // set ONLY when no document holds item.id yet
 fun delete(id: String, onComplete: (Result<Exception?>) -> Unit)
+fun deleteIfFieldMatches(id: String, fieldName: String, expectedValue: String,
+                         onComplete: (Result<Boolean>) -> Unit)          // delete ONLY when that field already reads expectedValue
 fun update(id: String, fieldMap: Map<String, Any?>, onComplete: (Result<Exception?>) -> Unit)  // ONLY the fields in fieldMap change
 ```
 
 Contract: the `Result<Exception?>` envelope every data seam passes on — success carries
 `null`, failure carries the error; called exactly once per operation. `update` changes
 exactly the named fields and nothing else.
+
+`create` and `deleteIfFieldMatches` are the two conditional writes (main's PR #175): each runs
+as ONE Firestore transaction, so the check and the write cannot be split by another client.
+- `create` reads the document first and throws inside the transaction when it exists, which
+  aborts the transaction and answers `onFailure` — a second claim of a key that is already
+  taken surfaces as a failed write, so a date two entrants race for is booked at most once.
+  Success answers `Result.success(null)`, the same envelope as `save`.
+- `deleteIfFieldMatches` reads the document first and deletes only when `fieldName` already
+  reads `expectedValue`; a document that is absent or names another owner is left untouched.
+  Its envelope is `Result<Boolean>` — `true` means the document was deleted, `false` means it
+  was left alone (absent, or not the one named), and only a real Firestore error is a failure.
 
 ## TransactionEngine.kt — atomic multi-document work
 

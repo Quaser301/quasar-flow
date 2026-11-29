@@ -1,5 +1,6 @@
 package com.example.campbnb.lotteryTests
 
+import com.example.campbnb.models.DateUtils
 import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.LotteryStatus
 import org.junit.Assert
@@ -20,6 +21,8 @@ class LotteryCampsitesTest {
             registrationEnd = registrationEnd,
             bookingStart = bookingStart,
             bookingEnd = bookingEnd,
+            availableStartDate = DateUtils.utcDate(bookingEnd + 86_400_000L),
+            availableEndDate = DateUtils.utcDate(bookingEnd + 5 * 86_400_000L),
             numberOfWinners = 2,
             waitlistCapacity = 3
         )
@@ -40,6 +43,8 @@ class LotteryCampsitesTest {
             registrationEnd = registrationEnd,
             bookingStart = bookingStart,
             bookingEnd = bookingEnd,
+            availableStartDate = DateUtils.utcDate(bookingEnd + 86_400_000L),
+            availableEndDate = DateUtils.utcDate(bookingEnd + 5 * 86_400_000L),
             numberOfWinners = 1
         )
         Assert.assertTrue(lottery.isValid(now))
@@ -139,6 +144,10 @@ class LotteryCampsitesTest {
     @Test
     fun an_unlimited_waitlist_is_allowed() {
         val now = System.currentTimeMillis()
+        val registrationStart = now + 1000L
+        val registrationEnd = registrationStart + 1000L
+        val bookingStart = registrationEnd + 1000L
+        val bookingEnd = bookingStart + 1000L
         val lottery = Lottery(
             ownerId = "owner-1",
             campsiteIds = listOf("camp-one"),
@@ -146,6 +155,8 @@ class LotteryCampsitesTest {
             registrationEnd = now + 2000L,
             bookingStart = now + 3000L,
             bookingEnd = now + 4000L,
+            availableStartDate = DateUtils.utcDate(bookingEnd + 86_400_000L),
+            availableEndDate = DateUtils.utcDate(bookingEnd + 5 * 86_400_000L),
             numberOfWinners = 3
         )
         Assert.assertTrue(lottery.isValid(now))

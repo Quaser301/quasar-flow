@@ -387,10 +387,14 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   status message + `onDone(false)`, nothing drawn); the draw = up to `numberOfWinners` of
   the DISTINCT entrant userIds in arbitrary order; closed =
   `lottery.copy(drawn = true, winnerIds = the draw, registrationStart = min(existing, now),
-  registrationEnd = now, bookingStart = min(existing, now), bookingEnd = the LATER of the existing
+  registrationEnd = now, bookingStart = maxOf(existing, now + 1), bookingEnd = the LATER of the existing
   end and today's UTC-midnight + 86_399_999)`
   with `now = clock()` (the windows a picker wrote are UTC-midnight based, so "today" is
-  taken on that basis too — ui.md; the id is preserved explicitly). Save closed (failure → status
+  taken on that basis too — ui.md; the id is preserved explicitly). main's PR #175 changed the
+  booking half of that rewrite: the period the owner chose is KEPT, and only a window that has
+  not opened yet is left as chosen — one that already opened, or opens now, is pushed to
+  `now + 1`, the millisecond after the draw. A period that has already passed is held open for
+  the rest of today, the shortest window a draw can still be booked in. Save closed (failure → status
   message + `onDone(false)`, nothing else runs). THEN, before anything is reported, every entrant's
   waiting-list entry is rewritten one at a time (`updateDrawnEntryStatuses`, main's US 02.08.02): a
   winner's entry becomes `LotteryEntryStatus.WON_AWAITING_RESPONSE`, every other entry
@@ -402,7 +406,10 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   `closed.campsiteIds.map(nameOfCampsite).joinToString(", ")`, winnerIds,
   loserIds = entrants minus winners)`, set the status message
   `"The lottery was closed and drawn"`, and answer `onDone(true)`. The rewritten window is
-  exactly what makes `closed.statusAt(clock()) == BOOKING` at models.md's boundaries.
+  exactly what makes `closed.statusAt(closed.bookingStart) == BOOKING` at models.md's boundaries —
+  the booking period is open from the millisecond after the draw, so a draw never closes the very
+  window it just opened (the earlier `min(existing, now)` pulled a window the owner had chosen in
+  the future back to now, which threw away the period the owner picked).
 - `toggleEntrantMembership(userId)`: reads `model.entrantLottery`; no open lottery → does
   NOTHING; on the list → `leave`, else `join`.
 - `loadOwnerCampsites(ownerId, onResult: (List<Campsite>) -> Unit)` and
@@ -462,8 +469,12 @@ time.
   id is what the window and the win are read from. `getLottery` null →
   `onFailure(NoSuchElementException("Lottery not found"))`; `bookingStart <= 0L` or
   `bookingEnd < bookingStart` → `onFailure(IllegalStateException("This lottery has an invalid booking
-  window"))`; then `checkEligibility` → `openDates` kept only INSIDE the lottery's booking window,
-  MINUS `bookedDates` (`models.md` Availability minus `data.md` getBookedDates).
+  window"))`; then `checkEligibility` → `openDates` (read through `models.md`'s
+  `getOpenDatesForLottery`, which already keeps them inside the lottery's booking window and
+  out of both the lottery's and the campsite's blocked dates) MINUS `bookedDates`
+  (`data.md` getBookedDates). The window is no longer filtered here: main's PR #175 moved that
+  rule into the model, so `isInsideBookingWindow` stays defined in this class and is no longer
+  called on this path.
 - `confirmPolicies(lotteryEntryId)`: records acceptance; no callbacks, no store.
 - `createReservation(lotteryId, lotteryEntryId, entrantId, ownerId, campsiteId, dates: Set<String>,
   onSuccess: (ReservationModel), onFailure: (Exception), guests: Int, refundRecorded: Boolean,

@@ -310,15 +310,17 @@ fun save(reservation: ReservationModel, onSuccess: () -> Unit, onFailure: (Excep
 2. If `CheckIfReserved(lotteryEntryId)` is true:
    `onFailure(IllegalStateException("Entry already has a reservation"))`, nothing written.
 3. Otherwise dates are claimed ONE AT A TIME in order. Each claim writes a `BookedDate`
-   document whose id is `bookedKey(campsiteId, date)` — exactly `"<campsiteId>_<yyyy-MM-dd>"`.
-   Storage rules reject a second claim of the same key, so a taken date surfaces as a
-   failed write.
-4. On any claim failure: the dates THIS call already claimed (`dates.take(index)`) are
-   released, then
-   `onFailure(IllegalStateException("One or more dates are already booked"))`;
+   document whose id is `bookedKey(campsiteId, date)` — exactly `"<campsiteId>_<yyyy-MM-dd>"`,
+   through `create` (main's PR #175: the write is conditional on the key being free, so a
+   taken date surfaces as a failed write even before the storage rules are consulted).
+4. On any claim failure: the dates THIS call holds (`reservation.dates`, the whole list —
+   main's PR #175 releases every date the reservation names rather than only the prefix this
+   call had reached) are released, each through `deleteIfFieldMatches(id, "reservationId",
+   reservation.lotteryEntryId)` so a document that names ANOTHER reservation is never deleted,
+   then `onFailure(IllegalStateException("One or more dates are already booked"))`;
    no reservation is written.
 5. After all claims succeed, the reservation is saved. If that save fails, ALL the
-   claimed dates are released and `onFailure` gets the save's exception.
+   claimed dates are released the same way and `onFailure` gets the save's exception.
 6. Success order: all dates booked AND the reservation saved, then `onSuccess()`.
 
 ```kotlin
@@ -334,7 +336,10 @@ fun markRejected(reservationId, onSuccess, onFailure)                // == close
 3. Write fields `{"status": newStatus.name, "refundRecorded": true}` FIRST. If that write
    fails, `onFailure` answers and the status change has still been attempted.
 4. Only after the status write succeeds are the reservation's dates released (one at a
-   time, failures ignored, always carrying on), then `onSuccess()`.
+   time, failures ignored, always carrying on) — each release is a
+   `deleteIfFieldMatches(bookedKey(campsiteId, date), "reservationId", reservation.lotteryEntryId)`,
+   so a booked-date document that names a DIFFERENT reservation is never deleted; then
+   `onSuccess()`.
 
 Internal rules worth knowing for fake engines: date release never blocks — a failed delete
 is skipped, and an empty date list calls its continuation immediately.

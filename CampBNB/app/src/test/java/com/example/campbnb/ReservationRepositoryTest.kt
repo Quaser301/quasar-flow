@@ -26,8 +26,10 @@ import org.junit.Test
  * The reservation state machine (data.md, ReservationRepository.kt): the class is not a
  * seam, so it is stood up with stubbed engines and tested through their answers. The
  * cases pin the storage rules — save claims the entry id and hands the store only
- * PENDING reservations, claims dates one at a time and rolls back exactly what it
- * claimed, close refuses only states that are neither PENDING nor ACTIVE and writes the
+ * PENDING reservations, claims dates one at a time through the engine's create-only-if-free
+ * write and releases EVERY date the reservation names (main's PR #175 widened the rollback
+ * and made a release conditional on the document naming the reservation being closed),
+ * close refuses only states that are neither PENDING nor ACTIVE and writes the
  * status fields before releasing dates, and activateDueReservations moves only the
  * records whose start date has arrived.
  */
@@ -73,13 +75,13 @@ class ReservationRepositoryTest {
         }
         val onClaimed = slot<Function1<Result<Exception?>, Unit>>()
         every {
-            bookedDateWriter.save(any(), capture(onClaimed))
+            bookedDateWriter.create(any(), capture(onClaimed))
         } answers {
             onClaimed.captured.invoke(Result.success(null))
         }
         val onSaved = slot<Function1<Result<Exception?>, Unit>>()
         every {
-            reservationWriter.save(any(), capture(onSaved))
+            reservationWriter.create(any(), capture(onSaved))
         } answers {
             onSaved.captured.invoke(Result.success(null))
         }
@@ -110,7 +112,7 @@ class ReservationRepositoryTest {
         // the id is claimed on the object itself, and the status is overwritten to PENDING
         assertEquals("entry1", reservation.id)
         assertEquals(ReservationStatus.PENDING, reservation.status)
-        verify(exactly = 1) { reservationWriter.save(any(), any()) }
+        verify(exactly = 1) { reservationWriter.create(any(), any()) }
     }
 
     @Test
@@ -138,12 +140,12 @@ class ReservationRepositoryTest {
 
         assertTrue(error is IllegalStateException)
         assertEquals("Entry already has a reservation", error?.message)
-        verify(exactly = 0) { bookedDateWriter.save(any(), any()) }
-        verify(exactly = 0) { reservationWriter.save(any(), any()) }
+        verify(exactly = 0) { bookedDateWriter.create(any(), any()) }
+        verify(exactly = 0) { reservationWriter.create(any(), any()) }
     }
 
     @Test
-    fun save_releases_only_the_dates_it_had_claimed_when_a_claim_conflicts() {
+    fun save_releases_every_date_the_reservation_names_when_a_claim_conflicts() {
         val engine = mockk<QueryEngine<ReservationModel>>()
         val chain = mockk<QueryEngine.QueryChain<ReservationModel>>()
         val reservationWriter = mockk<WriteEngine<ReservationModel>>()
@@ -157,11 +159,11 @@ class ReservationRepositoryTest {
             onExists.captured.invoke(false)
         }
 
-        // the second claim is taken; the first was this call's own and must be released
+        // the second claim is taken; the rollback names EVERY date the reservation holds
         val claimed = slot<BookedDate>()
         val onClaimed = slot<Function1<Result<Exception?>, Unit>>()
         every {
-            bookedDateWriter.save(capture(claimed), capture(onClaimed))
+            bookedDateWriter.create(capture(claimed), capture(onClaimed))
         } answers {
             if (claimed.captured.id == "camp1_2026-12-02") {
                 onClaimed.captured.invoke(Result.failure(Exception("already there")))
@@ -171,12 +173,17 @@ class ReservationRepositoryTest {
         }
         val released = mutableListOf<String>()
         val releasedId = slot<String>()
-        val onReleased = slot<Function1<Result<Exception?>, Unit>>()
+        val onReleased = slot<Function1<Result<Boolean>, Unit>>()
         every {
-            bookedDateWriter.delete(capture(releasedId), capture(onReleased))
+            bookedDateWriter.deleteIfFieldMatches(
+                capture(releasedId),
+                any(),
+                any(),
+                capture(onReleased)
+            )
         } answers {
             released.add(releasedId.captured)
-            onReleased.captured.invoke(Result.success(null))
+            onReleased.captured.invoke(Result.success(true))
         }
 
         var error: Exception? = null
@@ -195,9 +202,14 @@ class ReservationRepositoryTest {
 
         assertTrue(error is IllegalStateException)
         assertEquals("One or more dates are already booked", error?.message)
-        // only the date this call had claimed is released; the third was never claimed
-        assertEquals(listOf("camp1_2026-12-01"), released)
-        verify(exactly = 0) { reservationWriter.save(any(), any()) }
+        // the rollback names every date the reservation holds, in order: the document for a
+        // date this call never claimed is left alone by the conditional delete, but it is
+        // still attempted
+        assertEquals(
+            listOf("camp1_2026-12-01", "camp1_2026-12-02", "camp1_2026-12-03"),
+            released
+        )
+        verify(exactly = 0) { reservationWriter.create(any(), any()) }
     }
 
     @Test
@@ -216,24 +228,29 @@ class ReservationRepositoryTest {
         }
         val onClaimed = slot<Function1<Result<Exception?>, Unit>>()
         every {
-            bookedDateWriter.save(any(), capture(onClaimed))
+            bookedDateWriter.create(any(), capture(onClaimed))
         } answers {
             onClaimed.captured.invoke(Result.success(null))
         }
         val onSaved = slot<Function1<Result<Exception?>, Unit>>()
         every {
-            reservationWriter.save(any(), capture(onSaved))
+            reservationWriter.create(any(), capture(onSaved))
         } answers {
             onSaved.captured.invoke(Result.failure(Exception("the store said no")))
         }
         val released = mutableListOf<String>()
         val releasedId = slot<String>()
-        val onReleased = slot<Function1<Result<Exception?>, Unit>>()
+        val onReleased = slot<Function1<Result<Boolean>, Unit>>()
         every {
-            bookedDateWriter.delete(capture(releasedId), capture(onReleased))
+            bookedDateWriter.deleteIfFieldMatches(
+                capture(releasedId),
+                any(),
+                any(),
+                capture(onReleased)
+            )
         } answers {
             released.add(releasedId.captured)
-            onReleased.captured.invoke(Result.success(null))
+            onReleased.captured.invoke(Result.success(true))
         }
 
         var error: Exception? = null
@@ -325,11 +342,11 @@ class ReservationRepositoryTest {
         } answers {
             onUpdated.captured.invoke(Result.success(null))
         }
-        val onReleased = slot<Function1<Result<Exception?>, Unit>>()
+        val onReleased = slot<Function1<Result<Boolean>, Unit>>()
         every {
-            bookedDateWriter.delete(any(), capture(onReleased))
+            bookedDateWriter.deleteIfFieldMatches(any(), any(), any(), capture(onReleased))
         } answers {
-            onReleased.captured.invoke(Result.success(null))
+            onReleased.captured.invoke(Result.success(true))
         }
 
         var done = false
@@ -345,7 +362,7 @@ class ReservationRepositoryTest {
         // the status fields are written FIRST, exactly as data.md states
         assertEquals("CANCELLED", writtenFields.captured["status"])
         assertEquals(true, writtenFields.captured["refundRecorded"])
-        verify(exactly = 1) { bookedDateWriter.delete(any(), any()) }
+        verify(exactly = 1) { bookedDateWriter.deleteIfFieldMatches(any(), any(), any(), any()) }
     }
 
     @Test
@@ -378,10 +395,11 @@ class ReservationRepositoryTest {
             onUpdated.captured.invoke(Result.success(null))
         }
         // the release fails — date release never blocks
+        val onReleased = slot<Function1<Result<Boolean>, Unit>>()
         every {
-            bookedDateWriter.delete(any(), any())
+            bookedDateWriter.deleteIfFieldMatches(any(), any(), any(), capture(onReleased))
         } answers {
-            secondArg<(Result<Exception?>) -> Unit>().invoke(
+            onReleased.captured.invoke(
                 Result.failure(Exception("the store said no"))
             )
         }

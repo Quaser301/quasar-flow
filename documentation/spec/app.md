@@ -332,12 +332,16 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   `tabsFor`'s destinations), and no name or a screen the live bar does not show opens the
   first tab, Explore).
   Which graph node serves which tab:
-  - EXPLORE→`exploreGraph`'s start node: `ExploreScreen(recommended = cards, newSites = cards)`
-    — the node loads `campsiteRepo.getAll` into its own card state itself
-    (`campsite.toCampsiteCardData()`; the failure Toast `"Could not load campsites: …"` is
-    the graph's `toastGenerator`), the empty/loading semantics of the screen are ui.md's,
-    and the node's callbacks ARE the graph's parameters, so they navigate on the APP graph
-    in either mount:
+  - EXPLORE→`exploreGraph`'s start node: `ExploreScreen(recommended = cards, newSites = cards,
+    mapPins = campsitesToMapPins(loadedCampsites))` — the node loads `campsiteRepo.getAll` into
+    its own card state itself (`campsite.toCampsiteCardData()`; the failure Toast
+    `"Could not load campsites: …"` is the graph's `toastGenerator`), and the pins are the
+    listings whose `geoLocation` parses (`models.md` GeoUtils), so the map half of the tab only
+    ever sees places it can actually put a pin on. The cards stay built ONCE per list of
+    campsites (`remember(loadedCampsites)`), not once per draw — the grid redraws every frame
+    and re-converting the whole list was the screen's whole measured cost. The empty/loading
+    semantics of the screen are ui.md's, and the node's callbacks ARE the graph's parameters, so
+    they navigate on the APP graph in either mount:
     NO settings entry at all: the Explore tab's Settings button and its `onSettingsClick`
     were removed once the whole settings surface moved onto the Profile view, so `navToSettings`
     is no longer a parameter of `exploreGraph` or of `MiscGraph` and no navigation names
@@ -406,8 +410,23 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
     date sets, guest count `"1"`, both acceptance flags false) and asks
     `reservationController.getAvailableDates(…)` for the dates, which arrive as `availableBookingDates`
     (empty → `"There are currently no available dates for this campsite."`, read failure →
-    `"Could not load available dates: <msg>"`). `onBookingClick` is a NO-OP at this mount — tapping
-    a card opens nothing, on both the branch and main.
+    `"Could not load available dates: <msg>"`). A lottery may now span SEVERAL owners' campsites
+    (main's PR #175), so the same step first resolves the campsite the stay will be made at: the
+    node pairs the lottery's `campsiteIds` with the names it already loaded
+    (`selectedLotteryCampsiteOptions`) and seeds `selectedBookingCampsiteId` with the FIRST of
+    them — none of the lottery's campsites survived the load → Toast
+    `"Could not load the campsites for this lottery."` and the picker is not opened at all.
+    `getAvailableDates` and `createReservation` both take `selectedBookingCampsiteId`, never the
+    card's own `campsiteId`, so the dates offered and the reservation made are for the campsite the
+    winner is actually looking at.
+    While more than one campsite is on offer, the picker draws a read-only "Choose campsite" field
+    naming the one currently selected, with a dropdown of every option: choosing the one already
+    selected changes nothing, choosing another moves `selectedBookingCampsiteId`, CLEARS the dates
+    (empty available/selected sets, empty period text, no error, picker closed) and re-reads
+    `getAvailableDates` for the new campsite — a date set read for one campsite is never offered
+    for another. A single-campsite lottery never shows the field: there is nothing to choose.
+    `onBookingClick` is a NO-OP at this mount — tapping a card opens nothing, on
+    both the branch and main.
     The picker itself is drawn by the NODE, not the screen: while `selectedBookingForDates` is set,
     an `AlertDialog` titled `Select Reservation Dates` offers the period, the guest count, and two
     checkboxes — `I acknowledge the reservation and refund policies.` and `I agree to the campsite
@@ -497,7 +516,11 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   after a successful `removeTag`, so the page re-reads the SAVED record and the tag that was
   taken out is gone from the drawn chips — the page drew its tags when it opened, and the
   removal edited the record, not that copy. The reload re-runs the same `getAll` + ratings
-  read, so a failed reload keeps the last good view and its own error strings. The picture
+  read, so a failed reload keeps the last good view and its own error strings. That same read
+fills the node's `mapPins` with `campsitesToMapPins(allCampsites)` (main's WOW Factor) and the
+node hands the screen those pins, so the details page's map shows every place the listing can
+place a pin on — the page answers whether the campsite it is drawing HAS a pin (`models.md`
+`hasPin`) rather than inventing one. The picture
   (US 03.03.01): the header's picture is clickable ONLY for an admin viewing a campsite that
   HAS one (`role == UserRole.ADMIN && campsite.imageUrl` not blank — otherwise the callback is
   `null` and the picture is inert); tapping it opens the shared `AdminImageRemoval` panel
@@ -541,8 +564,10 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   (viewModels.md) that the app root builds once and passes into `lotteryGraph`. The cross-screen
   carry: Monitor's ctor calls `lottery.updateLottery(null)` before opening edit, and
   `lottery.updateLottery(newLottery)` before opening details — there is no graph-local var any
-  more. The card's `lottery_add_campsite` control (ui.md) uses that same details carry, so a
-  joined owner's add reaches the record they joined rather than a fresh one. Edit mode
+  more. Details' OWN `onEditLottery` carry was added by main's PR #175: the callback now RECEIVES
+  the lottery the details page was holding and the node writes `lottery.updateLottery(selected)`
+  before navigating to edit, so an edit started from the details page carries that page's record
+  into the form rather than whatever the shared ViewModel last held. Edit mode
   offers the lottery's own admin (its creator, never a joining owner) a Force Close button
   calling `controller.forceCloseLottery(initialLottery, nameOfCampsite resolved from the
   loaded owner campsites)` — controller.md owns the draw (feature 1).

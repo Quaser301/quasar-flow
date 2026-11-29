@@ -51,6 +51,15 @@ also holds the shared widgets (`GradientButton`, `BackArrow`, `TextField`…, dr
   only a viewer whose view is the admin's gets the key.
 Both PURE, directly unit-reachable (build `User`s per models.md).
 
+`ui.components/Glyphs.kt` is drawing-only, but one of its widgets carries an interaction rule
+(main's WOW Factor): `RepeatableArrowButton(arrow, description, enabled, onClick)` is the map's
+zoom control. A press fires `onClick` straight away and, while the finger is still held, keeps
+firing it every 100 ms after an initial 400 ms (a coroutine `launch` that `tryAwaitRelease`
+cancels), so one long press walks the zoom several steps. `enabled` gates BOTH halves: the tap
+gesture is not installed and the accessibility `onClick` handler answers false when it is off, and
+the arrow draws at 38% alpha. The callback is held through `rememberUpdatedState`, so the repeat
+always reaches the screen's current state writer.
+
 ### ui.shared — role maps (second spelling) and small providers
 
 `ui.shared/RoleMapping.kt` carries the SAME pairs in standalone-function style, and these
@@ -213,7 +222,15 @@ List<BookingCardData>`, `selectedTab`, `onTabSelected: (BookingTab) -> Unit`, an
 no date selection. `ui.screens/ExploreScreen.kt` declares the public `CampsiteCardData` data class —
 fields used at every call site: `id, name, location, maxOccupancy` (+ optional
 `rating, ratingCount` supplied only by `toCardData`); constructible in tests, defaults
-unasserted (not read off source here). `ui.screens/ReservationScreen.kt` is the reservations RENDERER (main's US 02.08.02 moved the
+unasserted (not read off source here). The same screen gained main's WOW Factor map half: it takes
+a defaulted `mapPins: List<MapPin> = emptyList()` (models.md GeoUtils) and keeps a `showMap` flag
+that the burger grid's map tile (`MapPlaceholder`, test tag `explore_map_open`, drawn as a gradient
+card so the tile is still there when the map is not) turns on. While the flag is on the screen draws
+`CampsiteMapScreen(pins = mapPins, focusId = null, onClose = { showMap = false }, …)` and NOTHING
+else — the cards are not drawn, and leaving the map (its "Back" control or `BackHandler`) clears the
+flag and returns to the tab. The map's `onOpenCampsite` resolves the tapped pin back through the
+cards this screen already has and hands `onCampsiteClick` that card, so a pin tap opens the same
+details route a card tap opens; a pin with no card opens nothing. `ui.screens/ReservationScreen.kt` is the reservations RENDERER (main's US 02.08.02 moved the
 rendering back into a screen and left `panels/ReservationPanel.kt` as its loader, so its contract is
 that mount in app.md): it takes `campsites: List<Campsite>`, `selectedCampsiteId: String?`,
 `selectedFilter: ReservationFilter` (controller.md's vocabulary), `reservations: List<ReservationModel>`,
@@ -485,10 +502,53 @@ are 3-line placeholder classes.
   inside one calendar day (`fromPickerMillis(todayAsPickerMillis())` equals models.md's
   `today()` — but a test straddling midnight may see the next day; prefer the direct
   fixed-long assertions).
+- `fun toPickerMillis(date: String): Long` (main's PR #175) — `yyyy-MM-dd` PARSED as UTC-midnight
+  millis (`Locale.US`, `TimeZone.getTimeZone("UTC")`), the exact inverse of `fromPickerMillis`;
+  it is what opens the picker on the right month.
+- `class DateWindow(earliest: String? = null, latest: String? = null, excluded: Set<String> =
+  emptySet()) : SelectableDates` (main's PR #175) — a selectable-dates rule for the picker: a
+  UTC-midnight stamp is selectable when its day (read back through `fromPickerMillis`, so the
+  device basis never enters) is `>= earliest` when given, `<= latest` when given, and in NOT
+  `excluded`; `isSelectableYear` is the same window by whole year (`earliest.take(4)`/`latest.take(4)`),
+  so a month far outside the window is never offered. A null bound means no limit on that side.
 - `DateRangePickerModal(onDateRangeSelected: (Pair<Long?, Long?>) -> Unit, onDismiss)` — Composable
   wrapper of Material3's DatePickerDialog/DateRangePicker; confirm = ("OK") hands
   `Pair(startMillis?, endMillis?)` then calls `onDismiss`; cancel = ("Cancel") → `onDismiss` only.
   Lottery/booking date windows are picked through this (LotteryEdit screens).
+`ui.lottery/AvailabilityFields.kt` (main's PR #175) — the two boxes the owner uses to set the
+stay window, both built on `DateRangePickerModal` + `DateWindow`, so their only testable surface
+is the conversion above. `AvailableDatesField(start, end, earliestSelectable, enabled, errorText,
+onChange)` draws the range through `models.DateUtils.pretty` (never the raw ISO text), is
+read-only, carries the validation message from models.md's `validationErrors` as `errorText`
+under the box, and opens the picker ONLY once `enabled` — the range depends on the booking
+period, so until that is set the box says "Set the booking period first". Confirming hands
+`onChange` the two dates read back through `fromPickerMillis`. `BlockedDatesField(availableStart,
+availableEnd, blocked, onChange, campsiteName = "")` draws the blocked set as
+`DateUtils.groupIntoRanges` runs — one row per run, `pretty` on a single day and
+`pretty - pretty` on a run, each with an "Unblock" control that hands `onChange` the set minus
+that whole run — and offers "Block Dates" only while `maxOf(today, availableStart) <= availableEnd`
+("No dates left to block" otherwise); the picker excludes the already-blocked days and the
+confirmed range is filtered to inside the window before being ADDED to the set. A blank
+`campsiteName` titles the box "Blocked Dates"; a named one titles it "Blocked Dates — <name>",
+which is how the per-campsite blocks of `blockedDatesByCampsite` are shown one campsite at a
+time. The form around them gates what an edit may change (main's PR #175): Create sets every
+period, Edit does NOT (`canEditLotteryPeriods` is false in edit mode, so a lottery already on
+file keeps its registration and booking windows read-only), and the available range is editable
+on Create and on Edit ONLY while the record on file has no range yet — an older lottery gets its
+range set once, after that the only thing the owner can do is block days inside it. The picker
+boundaries come from the periods the form already holds: the earliest booking day is
+`DateUtils.dayAfter(utcDate(registrationEnd))` and the earliest available day
+`maxOf(today, dayAfter(utcDate(bookingEnd)))` — the UTC read of the stored stamp and the
+`dayAfter` calendar step are the point, so "the day after" never means a millisecond offset.
+Each field then draws its OWN problem under itself instead of the form refusing the record:
+"Registration dates can't be in the past." / "Registration end date must be on or after its
+start date." / "Booking must start after the registration period ends." / "Booking end date must
+be on or after its start date." / "Available dates must start after the booking period ends.
+Pick them again." (that one also fires when the owner moved the booking period after choosing a
+range) and "Available dates can't be in the past." — the last only on Create, matching models.md's
+edit-mode relaxation. The Save control is enabled only while the record it would write passes
+models.md's `isValid(now, isEditMode = true)` in edit mode, and for a JOINING owner the record it
+saves against is the one on file, never the one this form rebuilt.
 The four lottery ACTIVITY classes (`LotteryEditActivity`, `LotteryMonitorActivity`,
 `LotteryWaitlistActivity`, `LotteryDetailsActivity`): navigation-callback constructors +
 render methods called from app.md (recorded there) — `selectedLottery` is carried across
@@ -555,6 +615,58 @@ that a notice is gone needs nothing here): a row of one notice carries a
 labels an unresolvable reference draws is the caller's decision, keyed on the live view
 (app.md). The sent tab still passes `rawIdsAllowed = false` — a person reading the notices
 they caused is not reading database keys.
+
+### ui.map — the campsite map (main's WOW Factor)
+
+Device-only: the map library (`org.maplibre.compose`, declared in `build.gradle.kts` beside
+`com.google.android.gms` location services) needs a GL surface and tiles, so none of this is a
+JVM target. The PURE half of it — every geometry and GeoJSON rule — lives in `models/GeoUtils.kt`
+(`models.md`), which IS unit-tested; what is recorded here is the truth of what the device draws.
+
+`ui.map/CampsiteMap.kt` — three composables, all drawing through one `PinMap`:
+- `PinMap(cameraCenter, cameraZoom, pins, highlightedId, userLocation, ringCenter, ringKm,
+  onPinClick, onMapTap, modifier, linkTo)` — one map state, five GeoJSON layers, each fed from
+  `rememberUpdatedState` so a changed pin list appears without the screen rebuilding: a radius
+  ring (fill at 0.12 alpha plus its outline, in the user blue), a link line, the campsite pins,
+  the ONE highlighted pin (found through `findPin`, so a tap that names an unknown id highlights
+  nothing), and the user point. A tap on a pin answers its id to `onPinClick`; a tap on empty
+  map goes to `onMapTap` and the map is only "used" when that answers true.
+- `CampsiteMapScreen(pins, focusId, onClose, onOpenCampsite)` — the Explore tab's map. `focusId`
+  is null when EXPLORING (from the Explore tab) and set when the map was opened for ONE campsite
+  (from its details page), and that is the whole difference: exploring centres on the device
+  location or `DEFAULT_MAP_CENTER`, offers the radius chips (10/25/50/100/250 km, default 25),
+  shows only `pinsWithinRadius` of that centre, counts them ("N campsites within R km"), draws
+  the ring and the blue dot, and puts a distance line to the selected pin; a focused map centres
+  on that pin at zoom 11.0, draws no ring and no user dot, and shows the pin card without a
+  distance. The camera zoom for a radius comes from `zoomForRadius`, so it is always inside the
+  library's 3.0..16.0. A pin card names the pin and, when `onOpenCampsite` was handed one, offers
+  "View details" — the Explore tab passes it (a pin tap opens that campsite's details, resolved
+  back through the cards the tab already has), the details page leaves it null (it is already on a
+  details page, so its card offers no second way). `BackHandler` and the "Back" control both call
+  `onClose`.
+- `LocationPickerScreen(initial, onPicked, onCancel)` — an owner dropping a pin for their own
+  campsite (the edit screen opens it only when the stored `geoLocation` does not parse, so a
+  listing that already has a place never re-opens it). Tapping the map moves the pin
+  (`onMapTap` answers true, so the map consumes the tap); "Use my location" sets it from the
+  device; "Confirm" is enabled ONLY once a point exists and hands `onPicked` it, and the edit
+  screen writes `formatLatLng(point)` into `geoLocation` — the one spelling `parseLatLng` reads
+  back. "Cancel" calls `onCancel` and nothing is written.
+
+`ui.map/DeviceLocation.kt` — the device's place, read at most once per request:
+- `hasLocationPermission(context)` — true when EITHER fine or coarse location is granted.
+- `fetchDeviceLocation(context, onResult: (LatLng?) -> Unit)` — without a grant it answers
+  `null` immediately (no prompt, no read); otherwise it asks the fused-location client for a
+  current fix and, if that yields nothing, falls back to `lastLocation`, and to `null`. Every
+  failure path answers `null` — the map never fails, it just centres on Edmonton and says so.
+- `rememberLocationRequester(onResult): () -> Unit` — a Composable that returns the request
+  function: when permission is already granted the returned function reads straight away; when
+  it is not, the first call only prompts (fine and coarse together) and later calls read once
+  the prompt has answered. The callback is held through `rememberUpdatedState`, so the screen's
+  current state writer is the one that hears the result.
+
+The manifest carries the two location permissions and `INTERNET` alongside the app's own
+`campbnb`/`CAMPBNB` scheme registration — both halves of that file are main's and ours, and
+neither replaced the other.
 
 ### ui.theme, ui.booking — no test surface
 

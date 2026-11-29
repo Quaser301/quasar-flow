@@ -151,14 +151,29 @@ class BookedDate(campsiteId, reservationId: String = "") : Identifiable()
 
 ```kotlin
 object DateUtils {
-    fun today(): String                                      // device timezone, "yyyy-MM-dd"
+    fun today(): String                    // device timezone, "yyyy-MM-dd"
     fun datesBetween(start: String, end: String): List<String>  // INCLUSIVE both ends, in order
+    fun utcDate(utcMillis: Long): String   // the calendar day a UTC-midnight stamp stands for
+    fun dateOf(millis: Long): String       // the calendar day a stamp falls on, DEVICE basis
+    fun dayAfter(date: String): String     // the day after, "yyyy-MM-dd"
+    fun groupIntoRanges(dates: Collection<String>): List<Pair<String, String>>
+    fun pretty(date: String): String       // display form "MMM d, yyyy"; the text back when unreadable
 }
 ```
 - `end` before `start` → empty list. A malformed date string throws
   `java.text.ParseException` (callers decide — `Availability` routes it to its failure).
 - Every date the app stores/compares is an ISO `yyyy-MM-dd` string; string comparison is
   the intended order relation everywhere.
+- The two bases are the whole point of the two members: the date pickers hand UTC-midnight
+  milliseconds, so a day read back for a picker goes through `utcDate` — formatting those
+  milliseconds on the device basis would name the day BEFORE for anyone west of UTC. `dateOf`
+  is the device-basis reading, for stamps the app itself made.
+- `groupIntoRanges` sorts the distinct dates as text and joins runs of consecutive days
+  (`dayAfter` is the step) into `(first, last)` pairs in order; an empty input is an empty
+  list.
+- `pretty` is the display form (main's PR #175): `"MMM d, yyyy"`, US locale for the parse and
+  the device locale for the output, and a date that will not parse answers as its OWN text —
+  it never invents a day.
 
 ## The observable-model idiom
 
@@ -212,7 +227,11 @@ data class Lottery(
     drawn: Boolean = false, winnerIds: List<String> = [],
     invitedOwnerIds: List<String> = [],     // selected, not yet accepted
     joinedOwnerIds: List<String> = [],      // accepted sharers; the creator is in NEITHER
-    maxBookingDays: Int = 1                 // main's US 02.08.02: how long a winner's stay may be
+    maxBookingDays: Int = 1,                // main's US 02.08.02: how long a winner's stay may be
+    availableStartDate: String = "",        // main's PR #175: first date a winner may stay (ISO)
+    availableEndDate: String = "",          // last date a winner may stay (ISO)
+    blockedDates: List<String> = [],        // LEGACY shared blocks, kept for documents already stored
+    blockedDatesByCampsite: Map<String, List<String>> = emptyMap() // per-campsite blocks
 ) : Identifiable()
 ```
 
@@ -223,21 +242,61 @@ data class Lottery(
 - `now <= bookingEnd` → BOOKING   (a lottery at EXACTLY bookingEnd is still BOOKING)
 - otherwise → CLOSED
 
-`isValid(now: Long): Boolean` — false when ANY rule below fails:
-1. `campsiteIds` EMPTY, any id blank, or the ids not all distinct (main's US 02.08.02 fix made
-   this read "one OR MORE campsites": a lottery covering several campsites is valid, and the only
-   thing a blank or repeated id can mean is a malformed record); 2. `numberOfWinners < 1`;
-3. `waitlistCapacity != null && waitlistCapacity < numberOfWinners`;
-4. `maxBookingDays < 1` (main's US 02.08.02: a lottery must be able to offer a stay of at
-   least one day, and `ReservationController.createReservation` reads this same field to bound
-   how many dates a winner may select);
-5. any of the four boundary stamps is `0L` (a range must be chosen);
-6. `registrationEnd < now` (registration may not already have passed);
-7. `bookingStart <= registrationEnd` (booking must start strictly after registration ends);
-8. `bookingEnd < bookingStart`;
-9. invitation hygiene (US 02.04.08): `ownerId` blank; a blank name in either owner list;
-   `ownerId` in either list (an owner cannot invite themselves); any name both invited and
-   joined; duplicates within either list.
+`validationErrors(now: Long, isEditMode: Boolean = false): List<String>` (main's PR #175 — the
+reasons became displayable, so the lottery form can show each one under the field it comes from
+instead of refusing the whole record) and
+`isValid(now: Long, isEditMode: Boolean = false): Boolean = validationErrors(now, isEditMode).isEmpty()`.
+The messages are exact, in this order; an absent message means the rule passed.
+
+Campsites and the owner:
+- `campsiteIds` empty → `"Select at least one campsite."` (main's US 02.08.02: one OR MORE is
+  valid — a lottery may cover several campsites).
+- any id blank → `"One or more campsite IDs are invalid."`; ids not all distinct →
+  `"The same campsite cannot be selected more than once."`.
+- `ownerId` blank → `"The lottery must have a valid owner."`.
+
+Winners, stay length, waitlist:
+- `numberOfWinners < 1` → `"The number of winners must be at least 1."`.
+- `maxBookingDays < 1` → `"The maximum booking duration must be at least 1 day."`
+  (`ReservationController.createReservation` reads the same field to bound a winner's stay).
+- `waitlistCapacity != null && waitlistCapacity < numberOfWinners` →
+  `"Waitlist capacity cannot be smaller than the number of winners."`.
+
+Registration and booking periods:
+- `registrationStart == 0L || registrationEnd == 0L` → `"Select both registration start and end dates."`;
+  `bookingStart == 0L || bookingEnd == 0L` → `"Select both booking start and end dates."`.
+- NOT in edit mode, and `utcDate(registrationEnd) < dateOf(now)` →
+  `"Registration cannot end before today."` — the two bases are the point: the stored stamp is
+  UTC-midnight, `dateOf(now)` is the device's today, and comparing the DAYS is what makes a
+  lottery registered earlier today still editable. In edit mode the rule is skipped: a lottery
+  already on file may legitimately have a registration that has passed.
+- `bookingStart <= registrationEnd` → `"The booking period must start after registration ends."`;
+  `bookingEnd < bookingStart` → `"The booking end date cannot be before its start date."`
+  (both only when neither stamp is `0L`, which the rule above already reported).
+
+Invitation hygiene (US 02.04.08): a blank name in either list → `"One or more invited owner IDs are invalid."`
+/ `"One or more joined owner IDs are invalid."`; a non-blank `ownerId` in either list →
+`"The lottery owner cannot invite or join their own lottery."`; any name in BOTH lists →
+`"An owner cannot be both invited and already joined."`; a repeat within either list →
+`"An owner cannot be invited more than once."` / `"An owner cannot join more than once."`.
+
+Available dates (main's PR #175 — the range a winner may stay in):
+- `availableStartDate` or `availableEndDate` blank → `"Select the available date range for the campsites."`
+  (so a lottery is NOT valid without a range; the form makes one). Otherwise, on that range:
+- `availableEndDate < availableStartDate` → `"The available end date cannot be before its start date."`;
+- `bookingEnd != 0L && availableStartDate <= utcDate(bookingEnd)` →
+  `"Available dates must start after the booking period ends."` — the same day-comparison basis
+  the picker uses, so a range starting the day after the booking period is accepted;
+- NOT in edit mode and `availableStartDate < dateOf(now)` →
+  `"Available dates cannot start before today."` — skipped in edit mode, so an existing
+  lottery whose range has partly passed stays editable.
+
+Blocked dates (only checked once both available bounds are set):
+- any blocked date outside `[availableStartDate, availableEndDate]` →
+  `"Blocked dates must fall within the available date range."`;
+- `blockedDates` not all distinct → `"A date cannot be blocked more than once."`.
+`blockedDatesByCampsite` is NOT validated here: the per-campsite blocks are the form's own
+view of the same rule, and the legacy shared list stays valid alongside them.
 
 `visibleTo(userId): Boolean = userId == ownerId || userId in joinedOwnerIds` — invited-but-not-accepted
 owners and outsiders may NOT see it.
@@ -257,16 +316,76 @@ lottery holds full control of it).
 ```kotlin
 class Availability(private val campsites: QueryEngine<Campsite>)
 fun getOpenDates(campsiteId: String, onSuccess: (Set<String>) -> Unit, onFailure: (Exception) -> Unit)
+fun getOpenDatesForLottery(lottery: Lottery, campsiteId: String,
+                           onSuccess: (Set<String>) -> Unit, onFailure: (Exception) -> Unit)
 fun getCampsite(campsiteId: String, onSuccess: (Campsite?) -> Unit, onFailure: (Exception) -> Unit)
 ```
-- Campsite absent, or either availability bound empty → `onSuccess(emptySet())`.
-- Otherwise: `DateUtils.datesBetween(availableStartDate, availableEndDate)` kept only where
-  `date >= today` and `date not in blockedDates`, as a SET.
-- A malformed stored range routes the `ParseException` to `onFailure` (not a silent empty).
+- `getOpenDates` — Campsite absent, or either availability bound empty → `onSuccess(emptySet())`.
+  Otherwise: `DateUtils.datesBetween(availableStartDate, availableEndDate)` kept only where
+  `date >= today` and `date not in blockedDates`, as a SET. Nothing in the app reads it any
+  more (the booking flow went through the lottery-scoped member below), so it stays as the
+  campsite's own open dates for any caller that has only a campsite.
+- `getOpenDatesForLottery` (main's PR #175) — the dates a WINNER may choose at one of the
+  lottery's campsites. `campsiteId` not in `lottery.campsiteIds`, or either availability bound
+  empty → `onSuccess(emptySet())`. Otherwise the lottery's OWN range
+  `datesBetween(lottery.availableStartDate, lottery.availableEndDate)` kept only where
+  `date >= today`, `date > utcDate(lottery.bookingEnd)` (a stay starts after the booking
+  period ends), and `date` is in NEITHER the lottery's `blockedDates` NOR the campsite's —
+  the dates an owner blocked in the lottery and the dates the campsite blocks are both taken
+  out. A malformed stored range routes the parse error to `onFailure` (not a silent empty).
+  The window and the blocks are checked HERE, not by the caller: the model has the lottery, so
+  a caller cannot forget them, and every caller of a lottery's dates gets the same set.
 - Subtracting already-booked dates is NOT here — ReservationController's job (`controller.md`).
 - `getCampsite` answers the ONE campsite record behind an id, or `null` when there is none —
   a plain `campsites.getById`, added so a caller that has an id and needs the record does not
   read the whole list to find one.
+
+## Map geometry — the pure helpers behind the campsite map (main's WOW Factor)
+
+`models/GeoUtils.kt` is pure: nothing in it touches Android or the map library, so all of it
+is testable on the JVM.
+
+```kotlin
+data class LatLng(val latitude: Double, val longitude: Double)
+data class MapPin(val id: String, val name: String, val latitude: Double, val longitude: Double)
+val DEFAULT_MAP_CENTER = LatLng(53.5461, -113.4938)   // Edmonton: where the map starts unknown
+const val EMPTY_GEOJSON = "{\"type\":\"FeatureCollection\",\"features\":[]}"
+
+fun parseLatLng(text: String): LatLng?
+fun formatLatLng(point: LatLng): String
+fun campsitesToMapPins(campsites: List<Campsite>): List<MapPin>
+fun findPin(pins: List<MapPin>, id: String?): MapPin?
+fun hasPin(pins: List<MapPin>, id: String): Boolean
+fun distanceKm(from: LatLng, to: LatLng): Double          // great-circle, kilometres
+fun pinsWithinRadius(pins: List<MapPin>, center: LatLng, radiusKm: Double): List<MapPin>
+fun zoomForRadius(latitude: Double, radiusKm: Double): Double   // clamped to 3.0..16.0
+fun pinsToGeoJson(pins: List<MapPin>): String
+fun pointToGeoJson(point: LatLng?): String
+fun circleToGeoJson(center: LatLng, radiusKm: Double): String   // 64-step ring, closed exactly
+fun lineToGeoJson(from: LatLng?, to: LatLng?): String
+fun featureIdFromJson(json: String): String?
+fun formatDistance(km: Double): String                     // "850 m" / "4.3 km" / "128 km"
+```
+- `Campsite.geoLocation` stays a String holding `"latitude, longitude"`; `parseLatLng` reads
+  it and answers `null` for anything that is not two numbers in range (latitude within ±90,
+  longitude within ±180) — an older free-text listing simply gets no pin. `formatLatLng`
+  writes the same spelling with a dot decimal (`Locale.US`), five places, whatever the device
+  language.
+- `campsitesToMapPins` keeps ONLY the listings whose `geoLocation` parses, in input order, and
+  carries the campsite's own id and name on the pin — the id is how a tap finds the record
+  back.
+- `findPin`/`hasPin` match on the pin's id; a null id finds nothing.
+- `distanceKm` is the great-circle distance over the fixed earth radius 6371.0088 km;
+  `pinsWithinRadius` keeps pins at `distance <= radiusKm` (the bound itself is inside), in
+  input order.
+- `zoomForRadius` answers a zoom level for a phone-width viewport (320 dp) and is CLAMPED to
+  3.0..16.0 — the map library rejects anything outside that, so the helper never does.
+- The GeoJSON writers build text directly: coordinates are always `[longitude, latitude]`, a
+  pin carries its id as the feature's `"id"` property (that is what `featureIdFromJson` reads
+  back, and it answers `null` for text with no such property or that will not parse), and a
+  null point or a null endpoint answers `EMPTY_GEOJSON` — never a feature with nothing in it.
+- `formatDistance` switches at 1 km (metres, rounded), at 10 km (one decimal in km), and
+  rounds whole km beyond that.
 
 ## QR codes — the entity, the codec, and reading scanned text
 
