@@ -301,13 +301,17 @@ fun CampBnbApp(
                 nav.navigate(screen)
             },
             navToReservations = {
-                nav.navigate(Screen.Reservations)
+                nav.navigate(
+                    if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+                )
             },
             navToLotteryMon = {
                 nav.navigate(Screen.LotteryMonitor)
             },
             goToReservations = {
-                nav.navigate(Screen.Reservations)
+                nav.navigate(
+                    if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+                )
             },
 
             toastGen = toast,
@@ -505,13 +509,17 @@ fun CampBnbApp(
                         nav.navigate(screen)
                     },
                     navToReservations = {
-                        nav.navigate(Screen.Reservations)
+                        nav.navigate(
+                            if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+                        )
                     },
                     navToLotteryMon = {
                         nav.navigate(Screen.LotteryMonitor)
                     },
                     goToReservations = {
-                        nav.navigate(Screen.Reservations)
+                        nav.navigate(
+                            if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+                        )
                     },
 
                     toastGen = toast,
