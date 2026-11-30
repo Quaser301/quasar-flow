@@ -89,18 +89,27 @@ class WaitlistNotificationTest {
     }
 
     @Test
-    fun tapping_a_waitlist_notice_opens_the_lottery_tab() {
+    fun a_waitlist_notice_expands_in_the_inbox_instead_of_leaving_it() {
         val notice = Notification(
             type = NotificationType.OWNER_NOTICE,
             audience = NotificationAudience.ENTRANT,
             lotteryId = "lot1"
         )
 
-        assertEquals(
-            Screen.Bookings(initialTab = ReservationsTab.LOTTERY),
-            NotificationRoutes.screenFor(notice)
-        )
-        assertEquals("bookings/lottery", NotificationRoutes.routeFor(notice))
+        assertFalse(NotificationRoutes.opensScreen(notice))
+    }
+
+    @Test
+    fun only_notices_with_business_elsewhere_leave_the_inbox() {
+        val leaves = setOf(NotificationType.WIN, NotificationType.INVITE, NotificationType.MESSAGE)
+
+        NotificationType.values().forEach { type ->
+            assertEquals(
+                type.name,
+                type in leaves,
+                NotificationRoutes.opensScreen(Notification(type = type))
+            )
+        }
     }
 
     @Test
