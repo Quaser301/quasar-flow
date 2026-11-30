@@ -416,7 +416,8 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   `IllegalArgumentException("A lottery must cover at least one campsite")` (the primary
   owner may remove any campsite as long as one remains); otherwise save
   `lottery.withCampsiteIds(that list)` (only the campsite field changes — `models.md`).
-- `forceCloseLottery(lottery, nameOfCampsite: (String) -> String = { _ -> "the campsite" }, onDone: (Boolean) -> Unit = {})`:
+- `forceCloseLottery(lottery, nameOfCampsite: (String) -> String = { _ -> "the campsite" },
+  onLotteryUpdated: (Lottery) -> Unit = {}, onDone: (Boolean) -> Unit = {})`:
   force-close and draw NOW (feature 1). Read the entrant list for the id (read failure →
   status message + `onDone(false)`, nothing drawn); the draw = up to `numberOfWinners` of
   the DISTINCT entrant userIds in arbitrary order; closed =
@@ -429,7 +430,10 @@ class LotteryController(private val model: LotteryModel, private val repo: Lotte
   not opened yet is left as chosen — one that already opened, or opens now, is pushed to
   `now + 1`, the millisecond after the draw. A period that has already passed is held open for
   the rest of today, the shortest window a draw can still be booked in. Save closed (failure → status
-  message + `onDone(false)`, nothing else runs). THEN, before anything is reported, every entrant's
+  message + `onDone(false)`, nothing else runs). A save that worked hands the closed record to
+  `onLotteryUpdated` IMMEDIATELY — before any entrant status is rewritten and on EITHER answer
+  about those statuses, since the record itself is on file either way; that is what lets the
+  screen the owner pressed from show the draw the moment it lands. THEN, before anything is reported, every entrant's
   waiting-list entry is rewritten one at a time (`updateDrawnEntryStatuses`, main's US 02.08.02): a
   winner's entry becomes `LotteryEntryStatus.WON_AWAITING_RESPONSE`, every other entry
   `NOT_SELECTED`, each keeping its own `lotteryId`/`userId`/`joinedAt` and so its deterministic id.

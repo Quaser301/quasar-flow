@@ -516,12 +516,15 @@ class LotteryController(
      *     knows the lotteried campsites. A caller that names none gets the plain words
      *     the notices use for an unnamed place, never a database key: the entrants hear
      *     the draw, and only the admin's debug view reads keys.
+     * @param onLotteryUpdated Called with the closed record once it is stored, so the screen
+     *     the owner is on can show the draw the moment it lands. It runs on either answer
+     *     about the entrants' statuses, since the record itself is on file either way.
      * @param onDone Called with whether the closed lottery was stored.
      */
 
     fun forceCloseLottery(
         lottery: Lottery,
-        nameOfCampsite: (String) -> String = { id -> id },
+        nameOfCampsite: (String) -> String = { _ -> "the campsite" },
         onLotteryUpdated: (Lottery) -> Unit = {},
         onDone: (Boolean) -> Unit = {}
     ) {
@@ -552,6 +555,7 @@ class LotteryController(
                 repo.save(
                     closed,
                     onSuccess = {
+                        onLotteryUpdated(closed)
                         updateDrawnEntryStatuses(
                             entries = entries,
                             winnerIds = winners,
@@ -582,9 +586,6 @@ class LotteryController(
                                 }
                             }
                         )
-                        model.setStatusMessage("The lottery was closed and drawn")
-                        onLotteryUpdated(closed)
-                        onDone(true)
                     },
                     onFailure = { error ->
                         model.setStatusMessage(

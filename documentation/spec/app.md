@@ -597,7 +597,8 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   each composable `remember`s an ACTIVITY CLASS
   (`LotteryEditActivity(...)` etc. — ui.md: constructor = return callbacks + `appViewSettings =
   deps.appViewSettings.toAppViewSetting()`), then calls the activity's method
-  (`activity.LotteryEdit(model, controller, userRepository = UserRepository(), initialLottery = selectedLottery.value, deviceID)`,
+  (`activity.LotteryEdit(model, controller, userRepository = UserRepository(), initialLottery = selectedLottery.value,
+  deviceID, onLotteryUpdated = { lottery.updateLottery(newLottery) })`,
   `LotteryMonitor(model, controller, deviceID)`, `LotteryWaitlist(model, controller, selectedLottery.value)`,
   `LotteryDetails(model, selectedLottery.value)`), where `selectedLottery` is read via
   `lottery.selectedLottery.collectAsStateWithLifecycle()` off the SHARED `LotterySelectedViewModel`
@@ -610,7 +611,9 @@ line each; `nav` is the app controller, `homeNav` the nested one, all calls as s
   into the form rather than whatever the shared ViewModel last held. Edit mode
   offers the lottery's own admin (its creator, never a joining owner) a Force Close button
   calling `controller.forceCloseLottery(initialLottery, nameOfCampsite resolved from the
-  loaded owner campsites)` — controller.md owns the draw (feature 1).
+  loaded owner campsites, onLotteryUpdated that writes the drawn record into the shared
+  `LotterySelectedViewModel` so the details page shows the draw)` — controller.md owns the draw
+  (feature 1).
 - `Screen.CampsiteMonitor` (same-name collision: `Screen.CampsiteMonitor` the route,
   ui's activity class the renderer; registered by `campsiteGraph` — reached ONLY from the
   My Campsites tab's `onOpenMyCampsites`, a push on the app graph, so the live node is
