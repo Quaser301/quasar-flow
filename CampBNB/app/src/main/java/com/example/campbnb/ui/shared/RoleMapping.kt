@@ -1,4 +1,3 @@
-// ===== ui/shared/RoleMapping.kt =====
 package com.example.campbnb.ui.shared
 
 import com.example.campbnb.models.Role
