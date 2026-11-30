@@ -50,6 +50,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import com.example.campbnb.models.MapPin
 import com.example.campbnb.ui.map.CampsiteMapScreen
+import com.example.campsite.ui.components.CampyMascot
 
 /**
  * What a campsite card in the Explore grid needs to show.
@@ -309,20 +310,7 @@ private fun MapPlaceholder(onClick: () -> Unit) {
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(ButtonEnd),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                )
-            }
+            CampyMascot(size = 64.dp)
             Spacer(Modifier.height(8.dp))
             Text("View campsites on map", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ButtonEnd)
         }
