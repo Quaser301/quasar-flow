@@ -270,9 +270,16 @@ class LotteryEditActivity(
             numberOfWinners = numberOfWinners.toIntOrNull() ?: 0,
             waitlistCapacity = waitlistCapacity.toIntOrNull(), // null if blank
             registrationStart = regStartMillis ?: 0L,
-            registrationEnd = regEndMillis ?: 0L,
-            bookingStart = bookingStartMillis ?: 0L,
-            bookingEnd = bookingEndMillis ?: 0L,
+            // The pickers hand back the START of the last chosen day, so an end date is
+            // moved to the last millisecond of that day: registration and booking then
+            // stay open through the whole day the owner picked.
+            registrationEnd = regEndMillis?.let { endOfUtcDay(it) } ?: 0L,
+            // Booking may open on the day registration ends, and the model refuses a
+            // booking start before the registration end, so that start waits for it.
+            bookingStart = bookingStartMillis?.let { start ->
+                regEndMillis?.let { end -> maxOf(start, endOfUtcDay(end)) } ?: start
+            } ?: 0L,
+            bookingEnd = bookingEndMillis?.let { endOfUtcDay(it) } ?: 0L,
             availableStartDate = availStart,
             availableEndDate = availEnd,
             blockedDates = blockedDates.sorted(),
@@ -340,11 +347,11 @@ class LotteryEditActivity(
                             users.any { it.id == deviceID && it.hasRole(Role.ADMIN) }
                         invitedOwnerCandidates = users.filter { candidate ->
                             candidate.id != resolvedOwnerId &&
-                                candidate.id != deviceID &&
-                                (
-                                    candidate.hasRole(Role.OWNER) ||
-                                    (candidate.hasRole(Role.ADMIN) && creatorActsAsAdminOwner)
-                                )
+                                    candidate.id != deviceID &&
+                                    (
+                                            candidate.hasRole(Role.OWNER) ||
+                                                    (candidate.hasRole(Role.ADMIN) && creatorActsAsAdminOwner)
+                                            )
                         }
                         if (initialLottery != null) {
                             checkedInvitees = users.filter { it.id in initialLottery.invitedOwnerIds }.toSet()
@@ -575,8 +582,8 @@ class LotteryEditActivity(
 
                 val inviteeChoices = invitedOwnerCandidates.filter {
                     ownerNameSearch.isBlank() ||
-                        it.name.contains(ownerNameSearch, ignoreCase = true) ||
-                        it.id.contains(ownerNameSearch, ignoreCase = true)
+                            it.name.contains(ownerNameSearch, ignoreCase = true) ||
+                            it.id.contains(ownerNameSearch, ignoreCase = true)
                 }
 
                 ExposedDropdownMenuBox(
@@ -1112,3 +1119,9 @@ class LotteryEditActivity(
         }
     }
 }
+
+private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
+
+/** The last millisecond of the UTC day [utcMillis] falls on; applying it twice changes nothing. */
+private fun endOfUtcDay(utcMillis: Long): Long =
+    utcMillis - utcMillis % DAY_MILLIS + DAY_MILLIS - 1

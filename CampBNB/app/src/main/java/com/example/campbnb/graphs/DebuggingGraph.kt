@@ -1,5 +1,6 @@
 package com.example.campbnb.graphs
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -16,6 +17,25 @@ import com.example.campbnb.ui.admin.AdminImagesScreen
 import com.example.campbnb.data.FirestoreMessageRepository
 import com.example.campbnb.data.MessageRepository
 import com.example.campbnb.ui.admin.AdminMessagesScreen
+
+// Claude Sonnet 5.5 was prompted for implementation specifics
+
+/**
+ * Draws [content] for an admin only. Anyone else who reaches one of the admin screens is
+ * sent straight back, so these screens never load or show other users' data to them.
+ */
+@Composable
+private fun AdminOnly(
+    userController: UserController,
+    onNavBack: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    if (userController.isAdmin()) {
+        content()
+    } else {
+        LaunchedEffect(Unit) { onNavBack() }
+    }
+}
 
 fun NavGraphBuilder.DebugGraph(
     onNavBack: () -> Unit,
@@ -52,54 +72,62 @@ fun NavGraphBuilder.DebugGraph(
     }
 
     composable<Screen.AdminProfileView> {
-        LaunchedEffect(Unit) {
-            userController.loadAllUsers()
+        AdminOnly(userController, onNavBack) {
+            LaunchedEffect(Unit) {
+                userController.loadAllUsers()
+            }
+            AdminProfilesScreen(
+                onNavBack,
+                userModel,
+                adminController
+            )
         }
-        AdminProfilesScreen(
-            onNavBack,
-            userModel,
-            adminController
-        )
     }
 
     composable<Screen.AdminNotificationView> {
-        LaunchedEffect(Unit) {
-            userController.loadAllUsers()
+        AdminOnly(userController, onNavBack) {
+            LaunchedEffect(Unit) {
+                userController.loadAllUsers()
+            }
+            NotificationLogScreen(
+                title = "Notification Debugging",
+                notificationSource = notificationRepository,
+                returnFunc = onNavBack,
+                // The debug log holds profile references, so it names the users they stand
+                // for: the saved users are looked up once above and every reference resolves
+                // against them. The log watches the model, so the names show even though the
+                // view opens before the users arrive.
+                profileText = { userId ->
+                    profileLabelOf(userId, userModel.allUsers)
+                },
+                savedUsers = userModel,
+                deleteNotice = removeNotice
+            )
         }
-        NotificationLogScreen(
-            title = "Notification Debugging",
-            notificationSource = notificationRepository,
-            returnFunc = onNavBack,
-            // The debug log holds profile references, so it names the users they stand
-            // for: the saved users are looked up once above and every reference resolves
-            // against them. The log watches the model, so the names show even though the
-            // view opens before the users arrive.
-            profileText = { userId ->
-                profileLabelOf(userId, userModel.allUsers)
-            },
-            savedUsers = userModel,
-            deleteNotice = removeNotice
-        )
     }
 
     // The admin's Images tab: every uploaded picture, tap one to remove it
     // (US 03.06.01, US 03.03.01).
     composable<Screen.AdminImages> {
-        AdminImagesScreen(
-            back = onNavBack,
-            adminController = adminController
-        )
+        AdminOnly(userController, onNavBack) {
+            AdminImagesScreen(
+                back = onNavBack,
+                adminController = adminController
+            )
+        }
     }
 
     // The admin's Messages tab: every owner's sent messages, read-only (US 03.12.01).
     composable<Screen.AdminMessages> {
-        LaunchedEffect(Unit) {
-            userController.loadAllUsers()
+        AdminOnly(userController, onNavBack) {
+            LaunchedEffect(Unit) {
+                userController.loadAllUsers()
+            }
+            AdminMessagesScreen(
+                back = onNavBack,
+                messageRepository = messageRepository,
+                userModel = userModel
+            )
         }
-        AdminMessagesScreen(
-            back = onNavBack,
-            messageRepository = messageRepository,
-            userModel = userModel
-        )
     }
 }

@@ -15,12 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 // re-renders and window resizing, and every value is exposed as a readonly StateFlow so
 // the matching settings panel re-renders when a value changes.
 
-// PLACEHOLDER NOTE: the entry names below are placeholders chosen from what each role's
-// own views can do (the HomeScreen tab sets: entrants get Messages, Bookings and Inbox;
-// owners get Messages, My Campsites and Inbox; US 03.01.01/03.03.01 show entrants and
-// owners losing visibility of admin-deleted content). The real settings entries are still
-// undecided; the structure is meant to hold replacements without redesign.
-
 /**
  * Provides a concrete [ViewModel] holding the Entrant-role settings edited from the
  * Settings modal while [AppView.EntrantView] is current.
