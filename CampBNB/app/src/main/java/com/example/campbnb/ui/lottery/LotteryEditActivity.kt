@@ -1002,11 +1002,10 @@ class LotteryEditActivity(
                 // the closed record rather than the parameters this form still holds.
                 var forceClosed by remember { mutableStateOf(false) }
                 Button(
-                    enabled = !forceClosed,
+                    enabled = !forceClosed && !closingLottery.drawn && !isForceClosing
                     onClick = {
                         showForceCloseDialog = true
                     },
-                    enabled = !closingLottery.drawn && !isForceClosing,
                     modifier = Modifier.testTag("force_close").fillMaxWidth().padding(top = 12.dp)
                 ) {
                     Text("Force Close")
