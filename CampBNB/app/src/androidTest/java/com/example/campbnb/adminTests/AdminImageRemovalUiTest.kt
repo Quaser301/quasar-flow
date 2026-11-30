@@ -30,8 +30,8 @@ import com.example.campbnb.controller.UserController
 import com.example.campbnb.ui.admin.AdminImagesScreen
 import com.example.campbnb.ui.admin.AdminProfilesScreen
 import com.example.campbnb.ui.components.UserRole
-import com.example.campbnb.ui.details.CampsiteDetails
-import com.example.campbnb.ui.details.CampsiteDetailsScreen
+import com.example.campbnb.ui.screens.CampsiteDetails
+import com.example.campbnb.ui.screens.CampsiteDetailsScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

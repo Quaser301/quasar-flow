@@ -44,8 +44,8 @@ import com.example.campbnb.ui.campsite.CampsiteReviewsScreen
 import com.example.campbnb.ui.campsite.LotteryJoinSection
 import com.example.campbnb.ui.campsite.lotteryButtonText
 import com.example.campbnb.ui.components.UserRole
-import com.example.campbnb.ui.details.CampsiteDetails
-import com.example.campbnb.ui.details.CampsiteDetailsScreen
+import com.example.campbnb.ui.screens.CampsiteDetails
+import com.example.campbnb.ui.screens.CampsiteDetailsScreen
 import com.example.campbnb.ui.shared.observeModel
 import com.example.campbnb.ui.shared.roleFor
 import com.example.campbnb.viewModels.AppViewSetting
@@ -282,7 +282,9 @@ fun NavGraphBuilder.campsiteGraph(
                                         capacityGuests = campsite.maxOccupancy,
                                         location = campsite.campLoc,
                                         description = campsite.campDesc,
-                                        imageUrl = campsite.campImg
+                                        imageUrl = campsite.campImg,
+                                        price = campsite.campPrice,
+                                        cancellationPolicy = campsite.cancelPolicy
                                     )
 
                                     isLoading = false
@@ -448,6 +450,14 @@ fun NavGraphBuilder.campsiteGraph(
                                 }
                             )
                         },
+                        lotteryContent = {
+                            LotteryJoinSection(
+                                detailsLotteryModel,
+                                detailsLotteryController,
+                                route.campsiteId,
+                                deviceID
+                            )
+                        },
                         entrantContent = {
                             CampsiteRatingSection(
                                 campsiteModel,
@@ -455,12 +465,6 @@ fun NavGraphBuilder.campsiteGraph(
                                 route.campsiteId,
                                 deviceID,
                                 currentUserName()
-                            )
-                            LotteryJoinSection(
-                                detailsLotteryModel,
-                                detailsLotteryController,
-                                route.campsiteId,
-                                deviceID
                             )
                         }
                     )
