@@ -956,14 +956,3 @@ Reading the diagram:
   using remember, while shared instances come from AppContainer.
 - MainActivity handles notification taps and passes
   the destination to CampBnbApp.
-
-## Placeholders not yet built
-
-These classes exist in the source as empty shells reserved for later stories, so they
-carry no members and no relationships yet: `AdminController`, `ImageRepository`,
-`Image`, `Location`, `QRCode`, `NotificationModel`, `AdminActivity`, `BookingActivity`,
-`PolicyActivity`, `ProfileActivity`, `UserReservationActivity`,
-`OwnerReservationActivity`, `CampsiteDetailsActivity` and `CampsiteSearchActivity`.
-`Reservation` is an empty shell marked for deletion: `ReservationModel` is the
-reservation schema. `Database.YourSchemaPluralized` is the template object showing how
-to register a new collection.
