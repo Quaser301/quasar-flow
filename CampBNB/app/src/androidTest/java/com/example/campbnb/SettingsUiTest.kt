@@ -141,17 +141,18 @@ class SettingsUiTest {
         showProfile(UserRole.CAMPER)
 
         composeRule.onNodeWithText("My settings").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("bookings order").assertExists()
-        composeRule.onNodeWithText("listing visibility").assertDoesNotExist()
+        // the entrant's settings are one dropdown bar, collapsed at first
+        composeRule.onNodeWithText("Confirmation Settings - tap to open").assertExists()
     }
 
     @Test
-    fun test_AnOwnerSeesTheOwnerSettings() {
+    fun test_AnOwnerSeesNoEntrantSettings() {
+        // an owner has no settings of their own yet, and must not be shown the entrant's
         showProfile(UserRole.OWNER)
 
-        composeRule.onNodeWithText("My settings").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("listing visibility").assertExists()
-        composeRule.onNodeWithText("bookings order").assertDoesNotExist()
+        composeRule.onNodeWithText("My settings").assertDoesNotExist()
+        composeRule.onNodeWithText("Confirmation Settings - tap to open").assertDoesNotExist()
+        composeRule.onNodeWithText("Manage my campsites").performScrollTo().assertIsDisplayed()
     }
 
     @Test

@@ -56,7 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 @Composable
 fun AppViewModificationIsValidForCurrentWindowChecker(returnTo: () -> Unit, viewSetting: AppViewSetting, returnIfAppViewIs:List<AppView>) {
     val currentViewType = viewSetting.setting.collectAsStateWithLifecycle()
-    LaunchedEffect(currentViewType) {
+    LaunchedEffect(currentViewType.value) {
         if (returnIfAppViewIs.contains(currentViewType.value)) {
             returnTo()
         }

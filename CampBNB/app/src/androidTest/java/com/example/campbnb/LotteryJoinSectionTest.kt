@@ -2,9 +2,7 @@ package com.example.campbnb
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.campbnb.controller.LotteryController
 import com.example.campbnb.controller.NotificationController
@@ -88,32 +86,34 @@ class LotteryJoinSectionTest {
         )
     }
 
+    // The Join/Leave action is the Details screen's Lottery bar (covered in
+    // CampsiteDetailsScreenUiTest). This section only shows the status, so the test drives
+    // the same controller call the bar makes and checks what the section then says.
     @Test
-    fun joiningAndLeaving_changesTheButtonAndTheStatus() {
+    fun joiningAndLeaving_changesTheStatus() {
         val model = LotteryModel()
         val controller = makeController(model, listOf(openLottery()))
         composeRule.setContent {
             LotteryJoinSection(model, controller, "c1", "u1")
         }
-        composeRule.onNodeWithText("Lottery open for entries (0 waiting)").assertIsDisplayed()
+        composeRule.onNodeWithText("Lottery open for entries").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("join_lottery").performClick()
-        composeRule.onNodeWithText("You are on the waiting list (1 waiting)").assertIsDisplayed()
-        composeRule.onNodeWithTag("leave_lottery").assertIsDisplayed()
+        composeRule.runOnIdle { controller.toggleEntrantMembership("u1") }
+        composeRule.onNodeWithText("You have joined the lottery (Position: 1)").assertIsDisplayed()
+        composeRule.onNodeWithText("You have joined the lottery").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("leave_lottery").performClick()
-        composeRule.onNodeWithText("Lottery open for entries (0 waiting)").assertIsDisplayed()
-        composeRule.onNodeWithTag("join_lottery").assertIsDisplayed()
+        composeRule.runOnIdle { controller.toggleEntrantMembership("u1") }
+        composeRule.onNodeWithText("Lottery open for entries").assertIsDisplayed()
+        composeRule.onNodeWithText("You left the lottery").assertIsDisplayed()
     }
 
     @Test
-    fun aCampsiteWithNoOpenLottery_hasNoJoinButton() {
+    fun aCampsiteWithNoOpenLottery_showsNoActiveLottery() {
         val model = LotteryModel()
         val controller = makeController(model, emptyList())
         composeRule.setContent {
             LotteryJoinSection(model, controller, "c1", "u1")
         }
         composeRule.onNodeWithText("No active lottery").assertIsDisplayed()
-        composeRule.onNodeWithTag("join_lottery").assertDoesNotExist()
     }
 }
