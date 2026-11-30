@@ -7,6 +7,7 @@ import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.Message
 import com.example.campbnb.models.Notification
+import com.example.campbnb.models.NotificationAudience
 import com.example.campbnb.models.NotificationIntent
 import com.example.campbnb.models.PolicyReason
 import com.example.campbnb.models.policyReasonText
@@ -277,10 +278,17 @@ class NotificationController(
         val causedBy =
             if (type == NotificationType.REJECTION) reservation.ownerId else reservation.entrantId
 
+        val audience = when (recipientId) {
+            reservation.ownerId -> NotificationAudience.OWNER
+            reservation.entrantId -> NotificationAudience.ENTRANT
+            else -> NotificationAudience.GENERAL
+        }
+
         return Notification(
             recipientId = recipientId,
             senderId = causedBy,
             type = type,
+            audience = audience,
             title = title,
             message = body,
             reservationId = reservation.lotteryEntryId,

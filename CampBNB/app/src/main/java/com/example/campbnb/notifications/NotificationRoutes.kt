@@ -2,7 +2,10 @@ package com.example.campbnb.notifications
 
 import com.example.campbnb.models.NotificationType
 import com.example.campbnb.models.Notification
+import com.example.campbnb.ui.screens.ReservationsTab
 import com.example.campbnb.Screen
+import com.example.campbnb.controller.ReservationFilter
+import com.example.campbnb.models.NotificationAudience
 
 /**
  * Resolves what a tapped notification opens, both ways it crosses the app:
@@ -23,16 +26,29 @@ object NotificationRoutes {
     const val CHAT = "chat"
 
     fun routeFor(n: Notification): String = when (n.type) {
-        NotificationType.WIN,
+        NotificationType.WIN -> "bookings/lottery"
         // An invitation opens the lottery the invited owner was asked to join.
         NotificationType.INVITE ->
             if (n.lotteryId.isNotBlank()) "$BOOKING/${n.lotteryId}" else NOTIFICATIONS
 
-        NotificationType.LOSE,
-        NotificationType.OWNER_NOTICE,
-        NotificationType.CONFIRMATION,
-        NotificationType.CANCELLATION,
-        NotificationType.REJECTION -> RESERVATIONS
+        NotificationType.CONFIRMATION ->
+            when (n.audience) {
+                NotificationAudience.OWNER -> RESERVATIONS
+                NotificationAudience.ENTRANT -> "bookings/active"
+                NotificationAudience.GENERAL -> NOTIFICATIONS
+            }
+
+        NotificationType.LOSE -> "bookings/lottery"
+
+        NotificationType.OWNER_NOTICE -> NOTIFICATIONS
+
+        NotificationType.CANCELLATION ->
+            when (n.audience) {
+                NotificationAudience.OWNER -> RESERVATIONS
+                NotificationAudience.ENTRANT -> "bookings/past"
+                NotificationAudience.GENERAL -> NOTIFICATIONS
+            }
+        NotificationType.REJECTION -> "bookings/past"
 
         NotificationType.MESSAGE ->
             if (n.reservationId.isNotBlank()) "$CHAT/${n.reservationId}" else
@@ -48,16 +64,36 @@ object NotificationRoutes {
      * @return The screen the notice names; the notices view when it names none.
      */
     fun screenFor(n: Notification): Screen = when (n.type) {
-        NotificationType.WIN,
-        // An invitation opens the lottery the invited owner was asked to join.
+        NotificationType.WIN ->
+            Screen.Bookings(initialTab = ReservationsTab.LOTTERY)
+
         NotificationType.INVITE ->
             if (n.lotteryId.isNotBlank()) Screen.BookingEntry(n.lotteryId) else Screen.Notifications
 
-        NotificationType.LOSE,
-        NotificationType.OWNER_NOTICE,
-        NotificationType.CONFIRMATION,
-        NotificationType.CANCELLATION,
-        NotificationType.REJECTION -> Screen.NotifReservations
+        NotificationType.CONFIRMATION ->
+            when (n.audience) {
+                NotificationAudience.OWNER ->
+                    Screen.Reservations(initialFilter = ReservationFilter.PENDING)
+                NotificationAudience.ENTRANT ->
+                    Screen.Bookings(initialTab = ReservationsTab.ACTIVE)
+                NotificationAudience.GENERAL -> Screen.Notifications
+            }
+
+        NotificationType.LOSE ->
+            Screen.Bookings(initialTab = ReservationsTab.LOTTERY)
+
+        NotificationType.OWNER_NOTICE -> Screen.Notifications
+
+        NotificationType.CANCELLATION ->
+            when (n.audience) {
+                NotificationAudience.OWNER ->
+                    Screen.Reservations(initialFilter = ReservationFilter.CANCELLED)
+                NotificationAudience.ENTRANT ->
+                    Screen.Bookings(initialTab = ReservationsTab.PAST)
+                NotificationAudience.GENERAL -> Screen.Notifications
+            }
+        NotificationType.REJECTION ->
+            Screen.Bookings(initialTab = ReservationsTab.PAST)
 
         NotificationType.MESSAGE ->
             if (n.reservationId.isNotBlank()) Screen.ChatReservationEntry(n.reservationId) else
@@ -73,7 +109,13 @@ object NotificationRoutes {
      * @return The screen the text names, or null when it names none.
      */
     fun screenFromIntentText(intentRoute: String): Screen? = when {
-        intentRoute == RESERVATIONS -> Screen.NotifReservations
+        intentRoute == RESERVATIONS -> Screen.Reservations()
+        intentRoute == "bookings/lottery" ->
+            Screen.Bookings(initialTab = ReservationsTab.LOTTERY)
+        intentRoute == "bookings/active" ->
+            Screen.Bookings(initialTab = ReservationsTab.ACTIVE)
+        intentRoute == "bookings/past" ->
+            Screen.Bookings(initialTab = ReservationsTab.PAST)
         intentRoute == NOTIFICATIONS -> Screen.Notifications
         intentRoute == MESSAGES -> Screen.Messages
         intentRoute.startsWith("$BOOKING/") ->

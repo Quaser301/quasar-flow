@@ -1,6 +1,8 @@
 package com.example.campbnb
 
+import com.example.campbnb.controller.ReservationFilter
 import com.example.campbnb.ui.components.UserRole
+import com.example.campbnb.ui.screens.ReservationsTab
 import kotlinx.serialization.Serializable
 import com.example.campbnb.ui.shared.AppViewModificationIsValidForCurrentWindowChecker
 import com.example.campbnb.viewModels.AppView
@@ -79,7 +81,9 @@ sealed interface Screen {
 
     // the screen where a Campsite Owner views reservations.
     @Serializable
-    data object Reservations : Screen
+    data class Reservations(
+        val initialFilter: ReservationFilter = ReservationFilter.ACTIVE
+    ) : Screen
 
     @Serializable
     data class CampsiteDetails(val role: UserRole, val campsiteId: String) : Screen
@@ -99,7 +103,9 @@ sealed interface Screen {
     data object Explore : Screen
 
     @Serializable
-    data object Bookings : Screen
+    data class Bookings(
+        val initialTab: ReservationsTab = ReservationsTab.ACTIVE
+    ) : Screen
 
     @Serializable
     data object Inbox : Screen

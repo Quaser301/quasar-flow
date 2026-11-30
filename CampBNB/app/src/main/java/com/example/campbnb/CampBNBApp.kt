@@ -226,7 +226,7 @@ fun CampBnbApp(
                 nav.navigate(Screen.LotteryMonitor)
             },
             onOpenReservations = {
-                nav.navigate(Screen.Reservations)
+                nav.navigate(Screen.Reservations())
             },
             onOpenCampsiteReg = {
                 nav.navigate(Screen.CampsiteRegistration)
@@ -303,7 +303,7 @@ fun CampBnbApp(
             },
             navToReservations = {
                 nav.navigate(
-                    if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+                    if (currentRole() == UserRole.CAMPER) Screen.Bookings() else Screen.Reservations()
                 )
             },
             navToLotteryMon = {
@@ -311,7 +311,7 @@ fun CampBnbApp(
             },
             goToReservations = {
                 nav.navigate(
-                    if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+                    if (currentRole() == UserRole.CAMPER) Screen.Bookings() else Screen.Reservations()
                 )
             },
 
@@ -464,7 +464,7 @@ fun CampBnbApp(
                         nav.navigate(Screen.LotteryMonitor)
                     },
                     onOpenReservations = {
-                        nav.navigate(Screen.Reservations)
+                        nav.navigate(Screen.Reservations())
                     },
                     onOpenCampsiteReg = {
                         nav.navigate(Screen.CampsiteRegistration)
@@ -508,19 +508,19 @@ fun CampBnbApp(
                         homeNav.navigateUp()
                     },
                     navToNotif = { screen ->
-                        nav.navigate(screen)
+                        homeNav.navigate(screen)
                     },
                     navToReservations = {
-                        nav.navigate(
-                            if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+                        homeNav.navigate(
+                            if (currentRole() == UserRole.CAMPER) Screen.Bookings() else Screen.Reservations()
                         )
                     },
                     navToLotteryMon = {
                         nav.navigate(Screen.LotteryMonitor)
                     },
                     goToReservations = {
-                        nav.navigate(
-                            if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+                        homeNav.navigate(
+                            if (currentRole() == UserRole.CAMPER) Screen.Bookings() else Screen.Reservations()
                         )
                     },
 

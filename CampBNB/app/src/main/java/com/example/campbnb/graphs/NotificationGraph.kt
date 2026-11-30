@@ -1,6 +1,9 @@
 package com.example.campbnb.graphs
 
+
+import android.os.Build
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -69,9 +72,13 @@ import com.example.campbnb.models.cancellationCsvFileName
 import com.example.campbnb.models.reservationsForTab
 
 
+
+
+@RequiresApi(Build.VERSION_CODES.O)
 fun NavGraphBuilder.CorrespondenceGraph(
     currentUserIsOwner: Boolean,
     userId: String,
+
 
     userRepo: UserRepository,
     notifRepo: NotificationRepository,
@@ -80,11 +87,14 @@ fun NavGraphBuilder.CorrespondenceGraph(
     // Writes the entrant's cancellation receipt (CSV) to Downloads (US 01.07.02).
     fileDownloadWriter: FileDownloadWriter,
 
+
     userControl: UserController,
     notifControl: NotificationController,
     msgControl: MessageController,
 
+
     userModel: UserModel,
+
 
     onNavBack: () -> Unit,
     navToNotif: (screen: Screen) -> Unit,
@@ -92,7 +102,9 @@ fun NavGraphBuilder.CorrespondenceGraph(
     navToLotteryMon: () -> Unit,
     goToReservations: () -> Unit,
 
+
     toastGen: (String, Int) -> Unit,
+
 
     ) {
     navigation<NavGraphNodes.CorrespondenceGraph>(startDestination = Screen.Notifications) {
@@ -112,10 +124,20 @@ fun NavGraphBuilder.CorrespondenceGraph(
             )
         }
 
-        composable<Screen.Bookings> {
+
+        composable<Screen.Bookings> { backStackEntry ->
+
+            val route = backStackEntry.toRoute<Screen.Bookings>()
+
+            var selectedBookingTab by remember(userId, route.initialTab) {
+                mutableStateOf(route.initialTab)
+            }
+
             val lotteryRepo = remember { LotteryRepository() }
 
+
             val lotteryModel = remember { LotteryModel() }
+
 
             val lotteryController = remember {
                 LotteryController(
@@ -126,13 +148,16 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 )
             }
 
+
             val availability = remember {
                 Availability(Database.Campsites.readEngine())
             }
 
+
             var bookingsRefreshKey by remember(userId) {
                 mutableIntStateOf(0)
             }
+
 
             val reservationController = remember {
                 ReservationController(
@@ -143,61 +168,76 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 )
             }
 
+
             var showBookingDatePicker by remember(userId) {
                 mutableStateOf(false)
             }
+
 
             var selectedDateRangeText by remember(userId) {
                 mutableStateOf("")
             }
 
+
             var selectedBookingForDates by remember(userId) {
                 mutableStateOf<BookingCardData?>(null)
             }
+
 
             var selectedLotteryCampsiteOptions by remember(userId) {
                 mutableStateOf<List<Pair<String, String>>>(emptyList())
             }
 
+
             var bookingCampsiteOptions by remember(userId) {
                 mutableStateOf<List<Pair<String, String>>>(emptyList())
             }
+
 
             var selectedBookingCampsiteId by remember(userId) {
                 mutableStateOf("")
             }
 
+
             var availableBookingDates by remember(userId) {
                 mutableStateOf<Set<String>>(emptySet())
             }
+
 
             var selectedBookingDates by remember(userId) {
                 mutableStateOf<Set<String>>(emptySet())
             }
 
+
             var selectedBookingOwnerId by remember(userId) {
                 mutableStateOf("")
             }
+
 
             var bookingGuestCount by remember(userId) {
                 mutableStateOf("1")
             }
 
+
             var bookingPoliciesAccepted by remember(userId) {
                 mutableStateOf(false)
             }
+
 
             var bookingRulesAccepted by remember(userId) {
                 mutableStateOf(false)
             }
 
+
             var dateSelectionError by remember(userId) {
                 mutableStateOf<String?>(null)
             }
 
+
             var isLoadingAvailableDates by remember(userId) {
                 mutableStateOf(false)
             }
+
 
             // Every reservation of the entrant, any status. The Active and Past tabs are
             // filtered from it (US 01.07.01).
@@ -205,37 +245,41 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 mutableStateOf<List<ReservationModel>>(emptyList())
             }
 
+
             var campsitesById by remember(userId) {
                 mutableStateOf<Map<String, Campsite>>(emptyMap())
             }
+
 
             var openReservationId by remember(userId) {
                 mutableStateOf<String?>(null)
             }
 
+
             var cancellingReservation by remember(userId) {
                 mutableStateOf(false)
             }
+
 
             var lotteriesForBookings by remember(userId) {
                 mutableStateOf<List<Lottery>>(emptyList())
             }
 
+
             var isCreatingReservation by remember(userId) {
                 mutableStateOf(false)
             }
+
 
             var pendingBookings by remember(userId) {
                 mutableStateOf<List<BookingCardData>>(emptyList())
             }
 
-            var selectedBookingTab by remember {
-                mutableStateOf(ReservationsTab.ACTIVE)
-            }
 
             var showCampsiteDropdown by remember(userId) {
                 mutableStateOf(false)
             }
+
 
             LaunchedEffect(userId, bookingsRefreshKey) {
                 if (userId.isBlank()) {
@@ -243,19 +287,23 @@ fun NavGraphBuilder.CorrespondenceGraph(
                     return@LaunchedEffect
                 }
 
+
                 // Load the entrant's reservations first.
                 reservationRepo.getForEntrant(
                     entrantId = userId,
                     onSuccess = { reservations ->
                         entrantReservations = reservations
 
+
                         campsiteRepo.getAll(
                             onSuccess = { allCampsites ->
                                 campsitesById = allCampsites.associateBy { it.id }
 
+
                                 bookingCampsiteOptions = allCampsites.map { campsite ->
                                     campsite.id to campsite.campName
                                 }
+
 
                                 // Load lottery information so each waiting-list entry
                                 // can be displayed with its campsite name.
@@ -266,44 +314,55 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                             userId = userId,
                                             onSuccess = { entries ->
 
+
                                                 val relevantEntries = entries.filter {
                                                     it.status == LotteryEntryStatus.WAITING_FOR_DRAW ||
                                                             it.status == LotteryEntryStatus.WON_AWAITING_RESPONSE ||
                                                             it.status == LotteryEntryStatus.ACCEPTED
                                                 }
 
+
                                                 val pendingCards =
                                                     mutableListOf<BookingCardData>()
 
+
                                                 var completedEntries = 0
+
 
                                                 fun finishEntry(card: BookingCardData?) {
                                                     if (card != null) {
                                                         pendingCards.add(card)
                                                     }
 
+
                                                     completedEntries++
+
 
                                                     if (completedEntries == relevantEntries.size) {
                                                         pendingBookings = pendingCards.toList()
                                                     }
                                                 }
 
+
                                                 if (relevantEntries.isEmpty()) {
                                                     pendingBookings = emptyList()
                                                     return@getEntriesByUser
                                                 }
 
+
                                                 relevantEntries.forEach { entry ->
+
 
                                                     val lottery = allLotteries.firstOrNull {
                                                         it.id == entry.lotteryId
                                                     }
 
+
                                                     if (lottery == null) {
                                                         finishEntry(null)
                                                         return@forEach
                                                     }
+
 
                                                     val campsiteNames = lottery.campsiteIds
                                                         .mapNotNull { campsiteId ->
@@ -315,23 +374,29 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                                             listOf("Campsite")
                                                         }
 
+
                                                     val cardStatus = when (entry.status) {
                                                         LotteryEntryStatus.WAITING_FOR_DRAW ->
                                                             "Waiting for draw"
 
+
                                                         LotteryEntryStatus.WON_AWAITING_RESPONSE ->
                                                             "Won — response needed"
+
 
                                                         LotteryEntryStatus.ACCEPTED ->
                                                             "Select dates"
 
+
                                                         else -> null
                                                     }
+
 
                                                     if (cardStatus == null) {
                                                         finishEntry(null)
                                                         return@forEach
                                                     }
+
 
                                                     val card = BookingCardData(
                                                         id = entry.id,
@@ -345,6 +410,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                                             entry.status == LotteryEntryStatus.ACCEPTED,
                                                         maxBookingDays = lottery.maxBookingDays
                                                     )
+
 
                                                     if (entry.status == LotteryEntryStatus.ACCEPTED) {
                                                         // An accepted win should remain in Pending
@@ -404,6 +470,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 )
             }
 
+
             EntrantReservationScreen(
                 activeReservations =
                     reservationsForTab(entrantReservations, ReservationHistoryTab.ACTIVE),
@@ -414,11 +481,13 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 selectedTab = selectedBookingTab,
                 onTabSelected = { selectedBookingTab = it },
 
+
                 selected = entrantReservations.firstOrNull {
                     it.lotteryEntryId == openReservationId
                 },
                 onSelect = { openReservationId = it.lotteryEntryId },
                 onCloseDetails = { openReservationId = null },
+
 
                 cancelling = cancellingReservation,
                 onCancelConfirmed = { reservation ->
@@ -445,6 +514,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                     )
                 },
 
+
                 onMessageOwner = { entryId ->
                     if (entryId.isNotBlank()) {
                         navToNotif(Screen.ChatReservationEntry(reservationID = entryId))
@@ -455,6 +525,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                         )
                     }
                 },
+
 
                 onDownloadReceipt = { reservation ->
                     val fileName = cancellationCsvFileName(reservation)
@@ -472,6 +543,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                         )
                     }
                 },
+
 
                 onAcceptWin = { booking ->
                     lotteryController.acceptLotteryWin(
@@ -493,6 +565,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                     )
                 },
 
+
                 onDeclineWin = { booking ->
                     lotteryController.declineLotteryWin(
                         lotteryId = booking.lotteryId,
@@ -510,11 +583,14 @@ fun NavGraphBuilder.CorrespondenceGraph(
                     )
                 },
 
+
                 onSelectDates = { booking ->
+
 
                     val lottery = lotteriesForBookings.firstOrNull {
                         it.id == booking.lotteryId
                     }
+
 
                     if (lottery == null) {
                         toastGen(
@@ -526,6 +602,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                             campsiteId in lottery.campsiteIds
                         }
 
+
                         if (lotteryCampsites.isEmpty()) {
                             toastGen(
                                 "Could not load the campsites for this lottery.",
@@ -534,11 +611,14 @@ fun NavGraphBuilder.CorrespondenceGraph(
                             return@EntrantReservationScreen
                         }
 
+
                         selectedLotteryCampsiteOptions = lotteryCampsites
                         selectedBookingCampsiteId = lotteryCampsites.first().first
 
+
                         selectedBookingForDates = booking
                         selectedBookingOwnerId = lottery.ownerId
+
 
                         availableBookingDates = emptySet()
                         selectedBookingDates = emptySet()
@@ -548,7 +628,9 @@ fun NavGraphBuilder.CorrespondenceGraph(
                         bookingRulesAccepted = false
                         dateSelectionError = null
 
+
                         isLoadingAvailableDates = true
+
 
                         reservationController.getAvailableDates(
                             lotteryId = booking.lotteryId,
@@ -556,15 +638,18 @@ fun NavGraphBuilder.CorrespondenceGraph(
                             entrantId = userId,
                             campsiteId = selectedBookingCampsiteId,
 
+
                             onSuccess = { dates ->
                                 isLoadingAvailableDates = false
                                 availableBookingDates = dates
+
 
                                 if (dates.isEmpty()) {
                                     dateSelectionError =
                                         "There are currently no available dates for this campsite."
                                 }
                             },
+
 
                             onFailure = { error ->
                                 isLoadingAvailableDates = false
@@ -576,9 +661,12 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 },
             )
 
+
             val booking = selectedBookingForDates
 
+
             if (booking != null) {
+
 
                 AlertDialog(
                     onDismissRequest = {
@@ -615,6 +703,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                         }
                                     )
 
+
                                     DropdownMenu(
                                         expanded = showCampsiteDropdown,
                                         onDismissRequest = {
@@ -627,6 +716,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                                 onClick = {
                                                     showCampsiteDropdown = false
 
+
                                                     if (campsiteId != selectedBookingCampsiteId) {
                                                         selectedBookingCampsiteId = campsiteId
                                                         availableBookingDates = emptySet()
@@ -635,7 +725,9 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                                         dateSelectionError = null
                                                         showBookingDatePicker = false
 
+
                                                         isLoadingAvailableDates = true
+
 
                                                         reservationController.getAvailableDates(
                                                             lotteryId = booking.lotteryId,
@@ -645,6 +737,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                                             onSuccess = { dates ->
                                                                 isLoadingAvailableDates = false
                                                                 availableBookingDates = dates
+
 
                                                                 if (dates.isEmpty()) {
                                                                     dateSelectionError =
@@ -665,9 +758,11 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                 }
                             }
 
+
                             Text(
                                 "Choose up to ${booking.maxBookingDays} consecutive days."
                             )
+
 
                             if (isLoadingAvailableDates) {
                                 Text("Loading available dates...")
@@ -675,6 +770,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                 Text(
                                     "Available dates: ${availableBookingDates.size}"
                                 )
+
 
                                 OutlinedTextField(
                                     value = selectedDateRangeText,
@@ -700,6 +796,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                 )
                             }
 
+
                             OutlinedTextField(
                                 value = bookingGuestCount,
                                 onValueChange = { value ->
@@ -718,6 +815,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
+
                             Row(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -728,8 +826,10 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                     }
                                 )
 
+
                                 Text("I acknowledge the reservation and refund policies.")
                             }
+
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically
@@ -741,8 +841,10 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                     }
                                 )
 
+
                                 Text("I agree to the campsite rules.")
                             }
+
 
                             if (dateSelectionError != null) {
                                 Text(
@@ -764,15 +866,18 @@ fun NavGraphBuilder.CorrespondenceGraph(
                             onClick = {
                                 val guests = bookingGuestCount.toIntOrNull()
 
+
                                 if (guests == null || guests < 1) {
                                     dateSelectionError = "Enter a valid guest count."
                                     return@TextButton
                                 }
 
+
                                 if (selectedBookingOwnerId.isBlank()) {
                                     dateSelectionError = "Campsite owner information is missing."
                                     return@TextButton
                                 }
+
 
                                 if (selectedBookingDates.size > booking.maxBookingDays) {
                                     dateSelectionError =
@@ -780,11 +885,14 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                     return@TextButton
                                 }
 
+
                                 reservationController.confirmPolicies(
                                     booking.lotteryEntryId
                                 )
 
+
                                 isCreatingReservation = true
+
 
                                 reservationController.createReservation(
                                     lotteryId = booking.lotteryId,
@@ -796,10 +904,12 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                     onSuccess = {
                                         isCreatingReservation = false
 
+
                                         toastGen(
                                             "Your reservation has been created!",
                                             Toast.LENGTH_LONG
                                         )
+
 
                                         selectedBookingForDates = null
                                         showBookingDatePicker = false
@@ -808,8 +918,10 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                     onFailure = { error ->
                                         isCreatingReservation = false
 
+
                                         dateSelectionError = error.message
                                             ?: "Could not create your reservation."
+
 
                                         toastGen(
                                             "Could not create reservation: ${error.message}",
@@ -845,13 +957,16 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 )
             }
 
+
             if (showBookingDatePicker) {
                 DateRangePickerModal(
                     selectableDates = object : SelectableDates {
 
+
                         override fun isSelectableDate(utcTimeMillis: Long): Boolean {
                             return fromPickerMillis(utcTimeMillis) in availableBookingDates
                         }
+
 
                         override fun isSelectableYear(year: Int): Boolean {
                             return availableBookingDates.any {
@@ -861,6 +976,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                     },
                     onDateRangeSelected = { (startMillis, endMillis) ->
 
+
                         if (startMillis == null || endMillis == null) {
                             dateSelectionError = "Please select both a start and end date."
                         } else {
@@ -869,13 +985,16 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                     fromPickerMillis(startMillis)
                                 )
 
+
                                 val endDate = LocalDate.parse(
                                     fromPickerMillis(endMillis)
                                 )
 
+
                                 val numberOfDays =
                                     java.time.temporal.ChronoUnit.DAYS
                                         .between(startDate, endDate) + 1
+
 
                                 if (booking != null) {
                                     if (numberOfDays > booking.maxBookingDays) {
@@ -885,13 +1004,16 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                         val requestedDates = mutableSetOf<String>()
                                         var currentDate = startDate
 
+
                                         while (!currentDate.isAfter(endDate)) {
                                             requestedDates.add(currentDate.toString())
                                             currentDate = currentDate.plusDays(1)
                                         }
 
+
                                         val unavailableDates =
                                             requestedDates - availableBookingDates
+
 
                                         if (unavailableDates.isNotEmpty()) {
                                             dateSelectionError =
@@ -917,6 +1039,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
             }
         }
 
+
         composable<Screen.Messages> {
             CorrespondenceDestination(
                 openTab = CorrespondenceTabs.MESSAGES_TAB,
@@ -929,6 +1052,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 onNavToNotif = navToNotif
             )
         }
+
 
         composable<Screen.Inbox> {
             CorrespondenceDestination(
@@ -944,6 +1068,8 @@ fun NavGraphBuilder.CorrespondenceGraph(
         }
 
 
+
+/*
         // Tapping a RESERVATION-type notification opens the reservations view. The
         // bridge pops its own frame before the push: a frame left on the stack — even
         // this invisible typed one — would otherwise keep it under the reservations
@@ -953,11 +1079,10 @@ fun NavGraphBuilder.CorrespondenceGraph(
         // emptied the stack and left the reservations view as the only entry — reported
         // regression 7's reservations half).
         composable<Screen.NotifReservations> {
-            LaunchedEffect(Unit) {
-                onNavBack()
-                navToReservations()
-            }
+            // Temporary placeholder while notification routing is updated.
         }
+*/
+
 
 
         // Taps from WIN and INVITE notifications share the booking route. The
@@ -975,6 +1100,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
                 lotteryId = lotteryID
             )
         }
+
 
         // Tapping a MESSAGE notification opens that reservation's chat.
         composable<Screen.ChatReservationEntry> { entry ->

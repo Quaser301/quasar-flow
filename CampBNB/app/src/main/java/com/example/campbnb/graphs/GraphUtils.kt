@@ -39,8 +39,8 @@ sealed interface NavGraphNodes {
 fun graphNodeFor(screen: Screen): Any = when (screen) {
     Screen.Explore -> NavGraphNodes.ExploreGraph
     Screen.MyCampsites -> NavGraphNodes.CampsiteGraph
-    Screen.Messages, Screen.Bookings, Screen.Inbox -> NavGraphNodes.CorrespondenceGraph
-    Screen.Reservations -> NavGraphNodes.ReservationGraph
+    Screen.Messages, Screen.Bookings(), Screen.Inbox -> NavGraphNodes.CorrespondenceGraph
+    Screen.Reservations() -> NavGraphNodes.ReservationGraph
     Screen.AdminProfileView, Screen.AdminNotificationView, Screen.AdminImages, Screen.AdminMessages -> NavGraphNodes.DebugGraph
     else -> screen
 }
