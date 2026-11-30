@@ -2,9 +2,15 @@ package com.example.campbnb.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.Keep
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -127,33 +133,97 @@ fun GradientBarButton(
     }
 }
 
-/** Flat grey text field matching the design. */
+/**
+ * Flat grey text field matching the design.
+ *
+ * @param isError Draws a red line under the field. Pair it with a [FieldWarning] that says why.
+ */
 @Composable
 fun GreyField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    keyboardType: KeyboardType = KeyboardType.Text
+    keyboardType: KeyboardType = KeyboardType.Text,
+    isError: Boolean = false
 ) {
     TextField(
         value = value,
         onValueChange = onValueChange,
         placeholder = { Text(placeholder, fontSize = 14.sp) },
         singleLine = true,
+        isError = isError,
         shape = RoundedCornerShape(4.dp),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = FieldGrey,
             unfocusedContainerColor = FieldGrey,
+            errorContainerColor = FieldGrey,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
+            errorIndicatorColor = ErrorRed,
             focusedTextColor = Color.Black,
-            unfocusedTextColor = Color.Black
+            unfocusedTextColor = Color.Black,
+            errorTextColor = Color.Black
         ),
         // the shared affordance: this primitive renders the typing field, one name
         // for every field it draws (device tests find the nearest one).
         modifier = Modifier.testTag("text_field").fillMaxWidth()
     )
+}
+
+// Colours of the message under a field that failed validation: a pale red card with a red
+// outline and icon, and dark red text that stays readable on the pale background.
+private val ErrorRed = Color(0xFFD32F2F)
+private val FieldWarningBackground = ErrorRed.copy(alpha = 0.10f)
+private val FieldWarningBorder = ErrorRed.copy(alpha = 0.40f)
+private val FieldWarningText = Color(0xFF8C1D2F)
+
+/**
+ * The message under a field whose value failed validation: a small red card with a warning
+ * marker. It fades in and unfolds when [message] appears and folds away when it is cleared,
+ * and takes no space while [message] is null.
+ *
+ * @param message What is wrong with the value, or null when there is nothing to say.
+ */
+@Composable
+fun FieldWarning(message: String?, modifier: Modifier = Modifier) {
+    // The last message is kept so the card still has its text while it folds away.
+    var lastMessage by remember { mutableStateOf("") }
+    if (message != null) {
+        lastMessage = message
+    }
+
+    AnimatedVisibility(
+        visible = message != null,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically(),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .testTag("field_warning")
+                .padding(top = 8.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(FieldWarningBackground)
+                .border(1.dp, FieldWarningBorder, RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // A small red disc with an exclamation mark, drawn here so no icon library is needed.
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(ErrorRed),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("!", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(text = lastMessage, color = FieldWarningText, fontSize = 13.sp)
+        }
+    }
 }
 
 /** "Don't have an account yet? Sign Up" style line with a clickable blue link. */
