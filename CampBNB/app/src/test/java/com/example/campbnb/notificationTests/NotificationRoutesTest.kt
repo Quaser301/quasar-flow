@@ -2,68 +2,54 @@
 package com.example.campbnb.notificationTests
 
 import com.example.campbnb.models.Notification
+import com.example.campbnb.models.NotificationAudience
 import com.example.campbnb.models.NotificationType
 import com.example.campbnb.notifications.NotificationRoutes
 import com.example.campbnb.Screen
+import com.example.campbnb.ui.screens.ReservationsTab
+import com.example.campbnb.controller.ReservationFilter
+
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NotificationRoutesTest {
 
     @Test
-    fun win_opens_booking_for_that_lottery() {
-        val n = Notification(
-            type = NotificationType.WIN,
-            lotteryId = "lot-may-2027"
+    fun win_opens_lottery_tab() {
+        assertEquals(
+            "bookings/lottery",
+            NotificationRoutes.routeFor(
+                Notification(type = NotificationType.WIN, lotteryId = "lot-1")
+            )
         )
-        assertEquals("booking/lot-may-2027", NotificationRoutes.routeFor(n))
     }
 
     @Test
-    fun win_without_lottery_id_falls_back_to_inbox() {
+    fun win_without_lottery_id_still_opens_lottery_tab() {
         assertEquals(
-            "notifications",
+            "bookings/lottery",
             NotificationRoutes.routeFor(Notification(type = NotificationType.WIN))
         )
     }
 
     @Test
-    fun lose_opens_reservations() {
+    fun lose_opens_lottery_tab() {
         assertEquals(
-            "reservations",
+            "bookings/lottery",
             NotificationRoutes.routeFor(Notification(type = NotificationType.LOSE))
         )
     }
 
     @Test
-    fun message_opens_that_chat() {
-        val n = Notification(
-            type = NotificationType.MESSAGE,
-            reservationId = "res-9"
-        )
-        assertEquals("chat/res-9", NotificationRoutes.routeFor(n))
-    }
-
-    @Test
-    fun confirmation_opens_reservations() {
+    fun invite_opens_its_lottery_or_falls_back_to_inbox() {
         assertEquals(
-            "reservations",
-            NotificationRoutes.routeFor(Notification(type = NotificationType.CONFIRMATION))
+            "booking/lot-1",
+            NotificationRoutes.routeFor(
+                Notification(type = NotificationType.INVITE, lotteryId = "lot-1")
+            )
         )
-    }
 
-    @Test
-    fun invite_opens_that_lottery() {
-        val n = Notification(
-            type = NotificationType.INVITE,
-            lotteryId = "lot-may-2027"
-        )
-        assertEquals("booking/lot-may-2027", NotificationRoutes.routeFor(n))
-    }
-
-    @Test
-    fun invite_without_lottery_id_falls_back_to_inbox() {
         assertEquals(
             "notifications",
             NotificationRoutes.routeFor(Notification(type = NotificationType.INVITE))
@@ -71,104 +57,305 @@ class NotificationRoutesTest {
     }
 
     @Test
-    fun lose_needs_no_lottery_id_and_opens_reservations() {
+    fun confirmation_routes_by_audience() {
         assertEquals(
-            "reservations",
+            "reservations/pending",
             NotificationRoutes.routeFor(
                 Notification(
-                    type = NotificationType.LOSE,
-                    lotteryId = "lot-may-2027"
+                    type = NotificationType.CONFIRMATION,
+                    audience = NotificationAudience.OWNER
+                )
+            )
+        )
+
+        assertEquals(
+            "bookings/active",
+            NotificationRoutes.routeFor(
+                Notification(
+                    type = NotificationType.CONFIRMATION,
+                    audience = NotificationAudience.ENTRANT
+                )
+            )
+        )
+
+        assertEquals(
+            "notifications",
+            NotificationRoutes.routeFor(
+                Notification(
+                    type = NotificationType.CONFIRMATION,
+                    audience = NotificationAudience.GENERAL
                 )
             )
         )
     }
 
     @Test
-    fun owner_notice_and_cancellation_and_rejection_open_reservations() {
+    fun cancellation_routes_by_audience() {
         assertEquals(
-            "reservations",
+            "reservations/cancelled",
+            NotificationRoutes.routeFor(
+                Notification(
+                    type = NotificationType.CANCELLATION,
+                    audience = NotificationAudience.OWNER
+                )
+            )
+        )
+
+        assertEquals(
+            "bookings/past",
+            NotificationRoutes.routeFor(
+                Notification(
+                    type = NotificationType.CANCELLATION,
+                    audience = NotificationAudience.ENTRANT
+                )
+            )
+        )
+
+        assertEquals(
+            "notifications",
+            NotificationRoutes.routeFor(
+                Notification(
+                    type = NotificationType.CANCELLATION,
+                    audience = NotificationAudience.GENERAL
+                )
+            )
+        )
+    }
+
+    @Test
+    fun owner_notice_and_rejection_open_their_current_destinations() {
+        assertEquals(
+            "notifications",
             NotificationRoutes.routeFor(Notification(type = NotificationType.OWNER_NOTICE))
         )
+
         assertEquals(
-            "reservations",
-            NotificationRoutes.routeFor(Notification(type = NotificationType.CANCELLATION))
-        )
-        assertEquals(
-            "reservations",
+            "bookings/past",
             NotificationRoutes.routeFor(Notification(type = NotificationType.REJECTION))
         )
     }
 
     @Test
-    fun message_without_a_reservation_opens_the_messages_tab() {
+    fun message_opens_its_chat_or_messages_tab() {
+        assertEquals(
+            "chat/res-9",
+            NotificationRoutes.routeFor(
+                Notification(type = NotificationType.MESSAGE, reservationId = "res-9")
+            )
+        )
+
         assertEquals(
             "messages",
             NotificationRoutes.routeFor(Notification(type = NotificationType.MESSAGE))
         )
     }
 
-    // The typed twin of the decision above (notifications.md): the SAME arms against the
-    // SAME fields, answered as the sealed Screen a tapped notice opens.
     @Test
-    fun screenFor_names_the_typed_booking_entry() {
+    fun screen_for_maps_win_and_lose_to_lottery_tab() {
+        val expected = Screen.Bookings(initialTab = ReservationsTab.LOTTERY)
+
         assertEquals(
-            Screen.BookingEntry(lotteryID = "lot-may-2027"),
+            expected,
+            NotificationRoutes.screenFor(Notification(type = NotificationType.WIN))
+        )
+
+        assertEquals(
+            expected,
+            NotificationRoutes.screenFor(Notification(type = NotificationType.LOSE))
+        )
+    }
+
+    @Test
+    fun screen_for_maps_invite_to_typed_booking_entry() {
+        assertEquals(
+            Screen.BookingEntry("lot-1"),
+            NotificationRoutes.screenFor(
+                Notification(type = NotificationType.INVITE, lotteryId = "lot-1")
+            )
+        )
+
+        assertEquals(
+            Screen.Notifications,
+            NotificationRoutes.screenFor(Notification(type = NotificationType.INVITE))
+        )
+    }
+
+    @Test
+    fun screen_for_maps_confirmation_by_audience() {
+        assertEquals(
+            Screen.Reservations(initialFilter = ReservationFilter.PENDING),
             NotificationRoutes.screenFor(
                 Notification(
-                    type = NotificationType.WIN,
-                    lotteryId = "lot-may-2027"
+                    type = NotificationType.CONFIRMATION,
+                    audience = NotificationAudience.OWNER
                 )
             )
         )
+
         assertEquals(
-            Screen.BookingEntry(lotteryID = "lot-may-2027"),
+            Screen.Bookings(initialTab = ReservationsTab.ACTIVE),
             NotificationRoutes.screenFor(
                 Notification(
-                    type = NotificationType.INVITE,
-                    lotteryId = "lot-may-2027"
+                    type = NotificationType.CONFIRMATION,
+                    audience = NotificationAudience.ENTRANT
+                )
+            )
+        )
+
+        assertEquals(
+            Screen.Notifications,
+            NotificationRoutes.screenFor(
+                Notification(
+                    type = NotificationType.CONFIRMATION,
+                    audience = NotificationAudience.GENERAL
                 )
             )
         )
     }
 
     @Test
-    fun screenFor_names_the_bridge_for_every_reservation_type() {
-        for (type in listOf(
-            NotificationType.LOSE,
-            NotificationType.OWNER_NOTICE,
-            NotificationType.CONFIRMATION,
-            NotificationType.CANCELLATION,
-            NotificationType.REJECTION
-        )) {
-            assertTrue(NotificationRoutes.screenFor(Notification(type = type)) is Screen.NotifReservations)
-        }
+    fun screen_for_maps_cancellation_by_audience() {
+        assertEquals(
+            Screen.Reservations(initialFilter = ReservationFilter.CANCELLED),
+            NotificationRoutes.screenFor(
+                Notification(
+                    type = NotificationType.CANCELLATION,
+                    audience = NotificationAudience.OWNER
+                )
+            )
+        )
+
+        assertEquals(
+            Screen.Bookings(initialTab = ReservationsTab.PAST),
+            NotificationRoutes.screenFor(
+                Notification(
+                    type = NotificationType.CANCELLATION,
+                    audience = NotificationAudience.ENTRANT
+                )
+            )
+        )
+
+        assertEquals(
+            Screen.Notifications,
+            NotificationRoutes.screenFor(
+                Notification(
+                    type = NotificationType.CANCELLATION,
+                    audience = NotificationAudience.GENERAL
+                )
+            )
+        )
     }
 
     @Test
-    fun screenFor_names_the_typed_chat_bridge() {
+    fun screen_for_maps_owner_notice_and_rejection() {
         assertEquals(
-            Screen.ChatReservationEntry(reservationID = "res-9"),
+            Screen.Notifications,
+            NotificationRoutes.screenFor(Notification(type = NotificationType.OWNER_NOTICE))
+        )
+
+        assertEquals(
+            Screen.Bookings(initialTab = ReservationsTab.PAST),
+            NotificationRoutes.screenFor(Notification(type = NotificationType.REJECTION))
+        )
+    }
+
+    @Test
+    fun screen_for_maps_message_to_typed_chat_entry() {
+        assertEquals(
+            Screen.ChatReservationEntry("res-9"),
             NotificationRoutes.screenFor(
+                Notification(type = NotificationType.MESSAGE, reservationId = "res-9")
+            )
+        )
+
+        assertEquals(
+            Screen.Messages,
+            NotificationRoutes.screenFor(Notification(type = NotificationType.MESSAGE))
+        )
+    }
+
+    @Test
+    fun intent_text_decodes_owner_reservation_filters() {
+        assertEquals(
+            Screen.Reservations(initialFilter = ReservationFilter.PENDING),
+            NotificationRoutes.screenFromIntentText("reservations/pending")
+        )
+
+        assertEquals(
+            Screen.Reservations(initialFilter = ReservationFilter.CANCELLED),
+            NotificationRoutes.screenFromIntentText("reservations/cancelled")
+        )
+
+        assertEquals(
+            Screen.Reservations(),
+            NotificationRoutes.screenFromIntentText("reservations")
+        )
+    }
+
+    @Test
+    fun intent_text_decodes_booking_tabs() {
+        assertEquals(
+            Screen.Bookings(initialTab = ReservationsTab.LOTTERY),
+            NotificationRoutes.screenFromIntentText("bookings/lottery")
+        )
+
+        assertEquals(
+            Screen.Bookings(initialTab = ReservationsTab.ACTIVE),
+            NotificationRoutes.screenFromIntentText("bookings/active")
+        )
+
+        assertEquals(
+            Screen.Bookings(initialTab = ReservationsTab.PAST),
+            NotificationRoutes.screenFromIntentText("bookings/past")
+        )
+    }
+
+    @Test
+    fun intent_text_decodes_other_destinations() {
+        assertEquals(
+            Screen.Notifications,
+            NotificationRoutes.screenFromIntentText("notifications")
+        )
+
+        assertEquals(
+            Screen.Messages,
+            NotificationRoutes.screenFromIntentText("messages")
+        )
+
+        assertEquals(
+            Screen.BookingEntry("lot-1"),
+            NotificationRoutes.screenFromIntentText("booking/lot-1")
+        )
+
+        assertEquals(
+            Screen.ChatReservationEntry("res-9"),
+            NotificationRoutes.screenFromIntentText("chat/res-9")
+        )
+
+        assertNull(NotificationRoutes.screenFromIntentText("unknown"))
+    }
+
+    @Test
+    fun typed_and_text_routes_agree_for_every_notification_type_and_audience() {
+        val notifications = NotificationType.entries.flatMap { type ->
+            NotificationAudience.entries.map { audience ->
                 Notification(
-                    type = NotificationType.MESSAGE,
+                    type = type,
+                    audience = audience,
+                    lotteryId = "lot-1",
                     reservationId = "res-9"
                 )
+            }
+        }
+
+        notifications.forEach { notification ->
+            assertEquals(
+                "Mismatch for ${notification.type} / ${notification.audience}",
+                NotificationRoutes.screenFor(notification),
+                NotificationRoutes.screenFromIntentText(
+                    NotificationRoutes.routeFor(notification)
+                )
             )
-        )
+        }
     }
-
-    @Test
-    fun screenFor_falls_back_to_the_views_it_names() {
-        assertTrue(NotificationRoutes.screenFor(Notification(type = NotificationType.WIN)) is Screen.Notifications)
-        assertTrue(NotificationRoutes.screenFor(Notification(type = NotificationType.INVITE)) is Screen.Notifications)
-        assertTrue(NotificationRoutes.screenFor(Notification(type = NotificationType.MESSAGE)) is Screen.Messages)
-    }
-
-    // NOTE (finding, 2026-11-24): notifications.md also documents the INVERSE decode
-    // `screenFromIntentText(intentRoute: String): Screen?` — the named texts read back
-    // to their screens, unknown text names nothing — and states the two forms never
-    // disagree (`screenFromIntentText(routeFor(n))` is `screenFor(n)`). That public name
-    // is NOT reachable from the JVM in this tree (not the object member, not a package
-    // nor root-level function): the implementation's decode stays private at its call
-    // site. Untested until the spec'd surface lands; NOT guessed to an alternate name.
 }

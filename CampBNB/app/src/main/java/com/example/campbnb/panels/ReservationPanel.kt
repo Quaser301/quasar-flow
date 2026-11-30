@@ -50,7 +50,8 @@ fun ReservationsPanel(
     notificationPreferencesService: NotificationPreferencesService,
     currentUserID: String,
     fileDownloadWriter: FileDownloadWriter,
-    goBack: () -> Unit
+    goBack: () -> Unit,
+    initialFilter: ReservationFilter = ReservationFilter.PENDING
 ) {
     val context = LocalContext.current
 
@@ -65,9 +66,9 @@ fun ReservationsPanel(
     }
 
     // The currently selected reservation category.
-    // Active is the default view when the screen is first opened.
-    var selectedFilter by remember {
-        mutableStateOf(ReservationFilter.ACTIVE)
+    // Uses the notification's requested filter, or ACTIVE by default.
+    var selectedFilter by remember(initialFilter) {
+        mutableStateOf(initialFilter)
     }
 
     // Reservations loaded for the currently selected campsite and filter.

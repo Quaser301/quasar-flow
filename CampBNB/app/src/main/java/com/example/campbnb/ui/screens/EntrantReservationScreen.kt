@@ -1,6 +1,8 @@
 package com.example.campbnb.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +58,7 @@ import com.example.campbnb.models.pastReasonOf
 import com.example.campbnb.ui.shared.StoredImage
 import com.example.campbnb.ui.theme.ButtonEnd
 import com.example.campbnb.ui.theme.ButtonStart
+import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -66,6 +69,7 @@ private val Line = Color(0xFFE6E6E6)
 private val Danger = Color(0xFFB3261E)
 
 /** The three sections of the entrant's Reservations tab (US 01.07.01). */
+@Serializable
 enum class ReservationsTab { ACTIVE, LOTTERY, PAST }
 
 /**
@@ -561,10 +565,13 @@ private fun Campsite?.displayName(): String =
 
 private fun guestsText(guests: Int): String = if (guests == 1) "1 guest" else "$guests guests"
 
+@RequiresApi(Build.VERSION_CODES.O)
 private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+@RequiresApi(Build.VERSION_CODES.O)
 private val longDate = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
 
 /** "Jul 1 – Jul 3, 2026" from two yyyy-MM-dd dates; falls back to the raw text. */
+@RequiresApi(Build.VERSION_CODES.O)
 private fun prettyRange(start: String, end: String): String = try {
     val s = LocalDate.parse(start)
     val e = LocalDate.parse(end)

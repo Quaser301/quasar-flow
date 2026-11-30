@@ -9,8 +9,8 @@ import com.example.campbnb.models.LotteryModel
 import com.example.campbnb.models.LotteryStatus
 import com.example.campbnb.models.NotificationIntent
 import com.example.campbnb.models.WaitingListEntry
+import kotlin.math.abs
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import com.example.campbnb.models.LotteryEntryStatus
@@ -414,7 +414,7 @@ class LotteryController(
                     registrationStart = if (lottery.registrationStart > now) now
                     else lottery.registrationStart,
                     registrationEnd = now,
-                    bookingStart = maxOf(lottery.bookingStart, now + 1),
+                    bookingStart = minOf(lottery.bookingStart, now + 1),
                     bookingEnd = if (lottery.bookingEnd < now)
                         startOfTodayUtc() + DAY_MILLIS - 1
                     else lottery.bookingEnd
@@ -474,7 +474,6 @@ class LotteryController(
             }
         )
     }
-
 
     private fun updateDrawnEntryStatuses(
         entries: List<WaitingListEntry>,
