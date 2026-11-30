@@ -17,6 +17,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -222,7 +224,11 @@ class CampsiteReviewsUiTest {
         assertEquals("the review is attached to the rating", "Loved the lake view", campsiteRepo.ratings[0].review)
         assertEquals("with the reviewer's name", "Casey Camper", campsiteRepo.ratings[0].userName)
 
-        composeRule.onNodeWithTag("see_reviews").performClick()
+        // The form above scrolled the details down, so bring the link back into view first.
+        composeRule.onNodeWithTag("see_reviews").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        // TEMPORARY diagnostic: prints the screen's semantics tree to Logcat (tag REVIEWS).
+        composeRule.onRoot().printToLog("REVIEWS")
         composeRule.onNodeWithText("Casey Camper").assertIsDisplayed()
         composeRule.onNodeWithText("Loved the lake view").assertIsDisplayed()
 

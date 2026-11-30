@@ -102,8 +102,9 @@ class CampsiteImageUiTest {
         waitForPreview()
 
         composeRule.onNodeWithTag("image_preview").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Image Selected").assertIsDisplayed()
-        composeRule.onNodeWithText("Change Image").assertIsDisplayed()
+        // the form scrolls: bring each label into view before asking if it is displayed
+        composeRule.onNodeWithText("Image Selected").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Change Image").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("save_changes").performScrollTo().performClick()
 

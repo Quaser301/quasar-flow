@@ -42,6 +42,14 @@ class OwnerReservationsUiTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    // Who each entrant is to the owner reading the list (the card shows "Booked by <name>").
+    private val namesById = mapOf(
+        "u1" to "Una Ames",
+        "u2" to "Ben Ito",
+        "u3" to "Cy Park",
+        "u4" to "Dee Roy"
+    )
+
     private val filtersAsked = mutableListOf<ReservationFilter>()
     private val campsitesAsked = mutableListOf<String>()
     private var wentBack = false
@@ -92,6 +100,8 @@ class OwnerReservationsUiTest {
                 selectedFilter = filter,
                 reservations = byFilter[filter] ?: emptyList(),
                 viewerIsOwner = true,
+                entrantNameOf = { entrantId -> namesById[entrantId] ?: "unknown" },
+                currentUserId = "owner-1",
                 onCampsiteSelected = {
                     campsiteId = it
                     campsitesAsked.add(it)
@@ -114,11 +124,11 @@ class OwnerReservationsUiTest {
 
         // the name shows in the campsite selector and again as the card's title
         composeRule.onAllNodesWithText("Pine Hollow").assertCountEquals(2)
-        composeRule.onNodeWithText("Entrant ID: u1").assertIsDisplayed()
+        composeRule.onNodeWithText("Booked by Una Ames").assertIsDisplayed()
         composeRule.onNodeWithText("Guests: 4").assertIsDisplayed()
-        composeRule.onNodeWithText("From: 2099-06-10").assertIsDisplayed()
-        composeRule.onNodeWithText("Until: 2099-06-12").assertIsDisplayed()
-        composeRule.onNodeWithText("Status: PENDING").assertIsDisplayed()
+        composeRule.onNodeWithText("From: Jun 10, 2099").assertIsDisplayed()
+        composeRule.onNodeWithText("Until: Jun 12, 2099").assertIsDisplayed()
+        composeRule.onNodeWithText("Status: Awaiting confirmation").assertIsDisplayed()
     }
 
     @Test
@@ -135,8 +145,8 @@ class OwnerReservationsUiTest {
 
         composeRule.onNodeWithTag("reservation_tab_active").performClick()
 
-        composeRule.onNodeWithText("Entrant ID: u2").assertIsDisplayed()
-        composeRule.onNodeWithText("Entrant ID: u1").assertDoesNotExist()
+        composeRule.onNodeWithText("Booked by Ben Ito").assertIsDisplayed()
+        composeRule.onNodeWithText("Booked by Una Ames").assertDoesNotExist()
         assertEquals(listOf(ReservationFilter.ACTIVE), filtersAsked)
     }
 
@@ -149,8 +159,8 @@ class OwnerReservationsUiTest {
             mapOf(ReservationFilter.PENDING to listOf(first, second))
         )
 
-        composeRule.onNodeWithText("Entrant ID: u1").assertIsDisplayed()
-        composeRule.onNodeWithText("Entrant ID: u2").assertIsDisplayed()
+        composeRule.onNodeWithText("Booked by Una Ames").assertIsDisplayed()
+        composeRule.onNodeWithText("Booked by Ben Ito").assertIsDisplayed()
     }
 
     @Test
@@ -178,8 +188,8 @@ class OwnerReservationsUiTest {
 
         composeRule.onNodeWithTag("reservation_tab_past").performClick()
 
-        composeRule.onNodeWithText("Entrant ID: u3").assertIsDisplayed()
-        composeRule.onNodeWithText("Status: PAST").assertIsDisplayed()
+        composeRule.onNodeWithText("Booked by Cy Park").assertIsDisplayed()
+        composeRule.onNodeWithText("Status: Completed").assertIsDisplayed()
     }
 
     @Test
@@ -203,8 +213,8 @@ class OwnerReservationsUiTest {
 
         composeRule.onNodeWithTag("reservation_tab_cancelled").performClick()
 
-        composeRule.onNodeWithText("Entrant ID: u4").assertIsDisplayed()
-        composeRule.onNodeWithText("Status: CANCELLED").assertIsDisplayed()
+        composeRule.onNodeWithText("Booked by Dee Roy").assertIsDisplayed()
+        composeRule.onNodeWithText("Status: Cancelled").assertIsDisplayed()
     }
 
     @Test
@@ -228,8 +238,8 @@ class OwnerReservationsUiTest {
             )
         )
 
-        composeRule.onNodeWithText("Entrant ID: u1").assertIsDisplayed()
-        composeRule.onNodeWithText("Entrant ID: u4").assertDoesNotExist()
+        composeRule.onNodeWithText("Booked by Una Ames").assertIsDisplayed()
+        composeRule.onNodeWithText("Booked by Dee Roy").assertDoesNotExist()
     }
 
     // ---------- choosing the campsite ----------

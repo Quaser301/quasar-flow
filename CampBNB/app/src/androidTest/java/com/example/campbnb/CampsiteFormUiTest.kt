@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.campbnb.models.Campsite
 import com.example.campbnb.ui.campsite.CampsiteRegistrationForm
@@ -218,7 +219,9 @@ class CampsiteFormUiTest {
     fun test_AnEditedListingKeepsItsIdAndItsOwner() {
         showForm(anExistingCampsite())
 
-        typeInto("name_field", " Two")
+        // performTextInput types at the cursor, which starts at the front of a filled-in
+        // field, so replace the whole text instead of appending to it.
+        composeRule.onNodeWithTag("name_field").performScrollTo().performTextReplacement("Pine Hollow Two")
         tapSave()
 
         val campsite = saved
