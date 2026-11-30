@@ -245,15 +245,3 @@ private fun NavCircle(label: String, selected: Boolean, edgeDp: Float = 52f, onC
 // The route prefix nav-compose gives one of the bottom bar's screens: the JVM class
 // name of the screen object, read off the object itself rather than spelled out here.
 private fun routePrefixOf(screen: Screen): String = screen.toString().takeWhile { it != '@' }
-
-
-/** Temporary content for tabs that don't have a screen yet. */
-@Composable
-fun PlaceholderTab(title: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            title,
-            fontSize = 22.sp
-        )
-    }
-}

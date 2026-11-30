@@ -5,9 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -25,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,25 +31,20 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.campbnb.R
 import com.example.campbnb.data.AppSettingsService
-import com.example.campbnb.data.NoAppSettingsService
-import com.example.campbnb.data.NoNotificationPreferencesService
-import com.example.campbnb.data.NotificationPreferencesService
 import com.example.campbnb.models.ConfirmationDelivery
 import com.example.campbnb.models.confirmationDeliveryOf
 import com.example.campbnb.ui.components.GradientBarButton
 import com.example.campbnb.ui.components.UserRole
 import com.example.campbnb.ui.shared.AppDropDownMenu
-import com.example.campbnb.ui.shared.BarWithBackChevronAndHeaderCentered
 import com.example.campbnb.ui.theme.FieldGrey
 import com.example.campbnb.viewModels.AppView
 import com.example.campbnb.viewModels.AppViewSettingController
 import com.example.campbnb.viewModels.EntrantSettingsController
-import com.example.campbnb.viewModels.OwnerSettingsController
 import com.example.campbnb.viewModels.SettingsDisplayController
 
 /**
  * 25-11-26: Prompted Gemini 3.6 to add a scrollable popup to the app policy button
- * to display the policy text that will be stored in the string xml.
+ * to display the policy text that will be stored in the string XML.
  * 25-11-26: Prompted Claude Sonnet 5.5 to write a standard app policy and format it for the
  * strings.xml file
  */
@@ -226,14 +218,7 @@ fun ViewSwitchMenu(
  */
 @Composable
 fun EntrantSettingsItems(settings: EntrantSettingsController) {
-    val bookingsOrder = settings.bookingSortSetting.collectAsStateWithLifecycle()
-    val inboxAlerts = settings.inboxAlertsSetting.collectAsStateWithLifecycle()
-    val messagesFilter = settings.messageFilterSetting.collectAsStateWithLifecycle()
-
     Column {
-        SettingsEntry("bookings order", bookingsOrder.value)
-        SettingsEntry("inbox alerts", inboxAlerts.value)
-        SettingsEntry("messages filter", messagesFilter.value)
         ConfirmationSettingsTab(settings)
     }
 }
@@ -295,48 +280,6 @@ private fun ConfirmationSettingsTab(settings: EntrantSettingsController) {
 private fun deliveryLabel(delivery: ConfirmationDelivery): String = when (delivery) {
     ConfirmationDelivery.NOTIFICATION -> "Notification"
     ConfirmationDelivery.CSV -> "CSV download"
-}
-
-/**
- * The owner settings entries, drawn by the signed-in user's Profile view.
- *
- * @param settings The holder of the owner's own setting values.
- */
-@Composable
-fun OwnerSettingsItems(settings: OwnerSettingsController) {
-    val listingVisibility = settings.listingVisibilitySetting.collectAsStateWithLifecycle()
-    val lotteryAccepting = settings.lotteryOpenSetting.collectAsStateWithLifecycle()
-    val availabilityNotice = settings.availabilityNoticeSetting.collectAsStateWithLifecycle()
-
-    Column {
-        SettingsEntry("listing visibility", listingVisibility.value)
-        SettingsEntry("lottery accepting entrants", if (lotteryAccepting.value) "yes" else "no")
-        SettingsEntry("availability notice", availabilityNotice.value)
-    }
-}
-
-
-/** One label-and-current-value row of an opened group. */
-@Composable
-private fun SettingsEntry(label: String, value: String) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(2))
-            .background(FieldGrey)
-            .fillMaxWidth(),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .fillMaxWidth(0.75f)
-                .padding(vertical = 12.dp)
-        ) {
-            Text(label, fontSize = 24.sp)
-            Text(value, fontSize = 12.sp)
-        }
-    }
 }
 
 

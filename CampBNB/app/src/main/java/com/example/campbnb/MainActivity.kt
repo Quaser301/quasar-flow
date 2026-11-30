@@ -7,7 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
-import android.Manifest
 import com.example.campbnb.ui.theme.CampBnbTheme
 import com.example.campbnb.notifications.NotificationChannels
 import com.example.campbnb.notifications.NotificationRoutes
@@ -97,6 +96,7 @@ class MainActivity : ComponentActivity() {
     /** The answer to the camera ask above: the device calls back with what the user
      * chose, and the app carries only a NO as a fact the scanner reads. A device
      * that never calls back leaves the fact false, so its camera is still opened. */
+    @Deprecated("This method has been deprecated in favor of using the Activity Result API\n      which brings increased type safety via an {@link ActivityResultContract} and the prebuilt\n      contracts for common intents available in\n      {@link androidx.activity.result.contract.ActivityResultContracts}, provides hooks for\n      testing, and allow receiving results in separate, testable classes independent from your\n      activity. Use\n      {@link #registerForActivityResult(ActivityResultContract, ActivityResultCallback)} passing\n      in a {@link RequestMultiplePermissions} object for the {@link ActivityResultContract} and\n      handling the result in the {@link ActivityResultCallback#onActivityResult(Object) callback}.")
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,
@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
         }
         // Open the screen the notification points to: the Intent's route text is
         // written by SystemNotifier and decodes back to a typed Screen route here,
-        // so the app graph navigates a real screen and a renamed screen breaks the
+        // so the app graph navigates a real screen and a renamed screen breaks
         // decode at compile time instead of opening a dead string route.
         val screen = NotificationRoutes.screenFromIntentText(route)
         if (screen != null) {

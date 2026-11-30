@@ -187,7 +187,7 @@ class CampsiteSearchFilterTest {
         assertEquals(
             3,
             SearchFilters(
-                location = "banff",
+                location = "Banff",
                 startDate = "2026-12-01",
                 endDate = "2026-12-31",
                 guests = 4

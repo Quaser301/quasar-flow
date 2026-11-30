@@ -1,4 +1,4 @@
-package com.example.campbnb.ui.search
+package com.example.campbnb.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,8 +33,6 @@ import com.example.campbnb.ui.lottery.todayAsPickerMillis
 import com.example.campbnb.models.SearchFilters
 import com.example.campbnb.ui.components.ArrowDownGlyph
 import com.example.campbnb.ui.components.CircleLabelButton
-import com.example.campbnb.ui.screens.CampSearchBar
-import com.example.campbnb.ui.screens.CampsiteCardData
 import com.example.campbnb.ui.campsite.RatingDisplay
 import com.example.campbnb.ui.shared.SearchMenuItemOption
 import com.example.campbnb.ui.shared.searchBurgerMenu

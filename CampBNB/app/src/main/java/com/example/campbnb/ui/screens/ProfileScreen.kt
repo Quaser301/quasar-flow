@@ -50,7 +50,6 @@ import com.example.campbnb.data.AppSettingsService
 import com.example.campbnb.data.NoAppSettingsService
 import com.example.campbnb.ui.settings.AppPolicyDialog
 import com.example.campbnb.ui.settings.EntrantSettingsItems
-import com.example.campbnb.ui.settings.OwnerSettingsItems
 import com.example.campbnb.ui.settings.SettingsDropdown
 import com.example.campbnb.ui.settings.SettingsGroupId
 import com.example.campbnb.ui.settings.ViewSwitchMenu
@@ -60,6 +59,7 @@ import com.example.campbnb.viewModels.OwnerSettingsController
 import com.example.campbnb.viewModels.SettingsDisplayController
 import com.example.campbnb.ui.components.GradientBarButton
 import com.example.campbnb.data.ImageRepository
+import com.example.campbnb.models.User
 import com.example.campbnb.ui.components.UserRole
 import com.example.campbnb.ui.shared.StoredImage
 import com.example.campbnb.ui.shared.rememberImagePicker
@@ -294,7 +294,10 @@ fun ProfileScreen(
         // own settings, the app view switch (only an admin may switch), and the app policy
         // every role reads. An admin holds no settings of their own, so what their own
         // settings section would hold is the switch instead.
-        if (role != UserRole.ADMIN) {
+        if (role == UserRole.OWNER) {
+            // since this role has no settings currently, we don't render the "My Settings".
+        }
+        else if (role != UserRole.ADMIN) {
             Spacer(Modifier.height(16.dp))
             Text(
                 "My settings",
@@ -340,8 +343,6 @@ fun ProfileScreen(
                         )
                     }
                 }
-            } else {
-                OwnerSettingsItems(ownerSettings)
             }
         } else {
             Spacer(Modifier.height(16.dp))

@@ -1,6 +1,7 @@
 package com.example.campbnb.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.Keep
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -65,6 +66,7 @@ import kotlinx.serialization.Serializable
 
 /** The role a user signs in or registers as. */
 @Serializable // make Serializable so that Navigation works
+@Keep
 enum class UserRole(val label: String) { CAMPER("Camper"), OWNER("Owner"), ADMIN("Admin") }
 
 /** Pill-shaped button with a gradient background (green by default). */

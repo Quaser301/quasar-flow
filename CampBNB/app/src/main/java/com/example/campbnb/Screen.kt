@@ -91,9 +91,6 @@ sealed interface Screen {
         val initialFilter: ReservationFilter = ReservationFilter.ACTIVE
     ) : Screen
 
-    @Serializable
-    data class CampsiteDetails(val role: UserRole, val campsiteId: String) : Screen
-
     // the screen where a Campsite Owner views their campsites.
     @Serializable
     data class CampsiteMonitor(val role: UserRole) : Screen
@@ -125,9 +122,6 @@ sealed interface Screen {
     // the admin's log of every message owners sent to entrants (US 03.12.01).
     @Serializable
     data object AdminMessages : Screen
-
-    @Serializable
-    data object Flagged : Screen
 
     @Serializable
     data object AdminProfileView : Screen

@@ -224,7 +224,7 @@ class AdminImageRemovalTest {
     }
 
     @Test
-    fun test_ARemovedPicture_nolongerAppearsWhenBrowsing() {
+    fun test_ARemovedPicture_NoLongerAppearsWhenBrowsing() {
         val s = Setup(listOf(Role.ADMIN))
 
         s.remove(ImageKind.CAMPSITE, "camp-1", null)

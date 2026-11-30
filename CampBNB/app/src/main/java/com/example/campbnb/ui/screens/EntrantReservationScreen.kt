@@ -2,6 +2,7 @@ package com.example.campbnb.ui.screens
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -70,6 +71,7 @@ private val Danger = Color(0xFFB3261E)
 
 /** The three sections of the entrant's Reservations tab (US 01.07.01). */
 @Serializable
+@Keep
 enum class ReservationsTab { LOTTERY, ACTIVE, PAST }
 
 /**
@@ -80,7 +82,7 @@ enum class ReservationsTab { LOTTERY, ACTIVE, PAST }
  * is handed; the caller owns loading, cancelling and the lottery actions.
  *
  * @param activeReservations Live reservations, already filtered and sorted.
- * @param pastReservations Cancelled, rejected and ended reservations, already filtered and sorted.
+ * @param pastReservations Canceled, rejected and ended reservations, already filtered and sorted.
  * @param lotteryEntries Waiting-list, won and select-dates cards.
  * @param campsitesById The campsites the reservations are at, for names, locations and photos.
  * @param selectedTab The section shown.

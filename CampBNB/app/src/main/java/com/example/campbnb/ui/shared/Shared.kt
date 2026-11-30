@@ -155,7 +155,7 @@ private fun searchMenuItemLabel(option: SearchMenuItemOption): String = when (op
 }
 
 @Composable
-fun searchBurgerMenu(
+fun SearchBurgerMenu(
     expanded: Boolean,
     onSelect: (SearchMenuItemOption) -> Unit,
     onDismiss: () -> Unit = {},

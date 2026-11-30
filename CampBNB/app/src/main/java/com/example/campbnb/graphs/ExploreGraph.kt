@@ -19,9 +19,8 @@ import com.example.campbnb.ui.components.UserRole
 import com.example.campbnb.ui.screens.CampsiteCardData
 import com.example.campbnb.ui.screens.ExploreScreen
 import com.example.campbnb.ui.screens.QrScannerScreen
-import com.example.campbnb.ui.search.SearchScreen
+import com.example.campbnb.ui.screens.SearchScreen
 import com.example.campbnb.ui.shared.observeModel
-import kotlinx.serialization.Serializable
 import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.campsitesToMapPins
 
