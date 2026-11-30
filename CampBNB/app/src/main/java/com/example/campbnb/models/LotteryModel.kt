@@ -27,8 +27,20 @@ class LotteryModel : ObservableModel<LotteryModel>() {
     val entrantPosition: Int
         get() = waitlistPosition.intValue
 
+    private val listFailure = mutableStateOf("")
+
+    val listReadFailure: String
+        get() = listFailure.value
+
     fun setLotteries(list: List<Lottery>) {
         lotteries.value = list
+        // A list that arrived answers the reason an earlier read gave for not arriving.
+        listFailure.value = ""
+    }
+
+    /** Records why the owner's list could not be read, so the list screen can say so. */
+    fun setListReadFailure(reason: String) {
+        listFailure.value = reason
     }
 
     fun setStatusMessage(msg: String) {

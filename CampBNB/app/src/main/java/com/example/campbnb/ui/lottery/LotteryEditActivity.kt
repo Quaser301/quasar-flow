@@ -49,15 +49,15 @@ import com.example.campbnb.models.Role
 import com.example.campbnb.models.User
 import com.example.campbnb.models.ViewObserver
 import com.example.campbnb.models.DateUtils
+import com.example.campbnb.ui.components.campsiteLabelOf
+import com.example.campbnb.ui.components.profileLabelOf
 import com.example.campbnb.ui.shared.AppViewModificationIsValidForCurrentWindowChecker
 import com.example.campbnb.viewModels.AppView
 import com.example.campbnb.viewModels.AppViewSetting
 import com.google.firebase.auth.FirebaseAuth
 import com.example.campbnb.ui.components.RepeatableArrowButton
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
+import com.example.campbnb.ui.components.dateWordsOfIsoText
+import com.example.campbnb.ui.components.utcDateWordsOf
 
 /**
  * Activity for editing/adding a lottery.
@@ -244,6 +244,15 @@ class LotteryEditActivity(
             if (limitBookingDays) safeMaxBookingDays
             else availableDaysCount.coerceAtLeast(1)
 
+        val isEditMode = initialLottery != null
+        // A joining owner edits a lottery owned by someone else: their own campsites are
+        // theirs to put in OR take out, but nothing else is — so the parameter fields
+        // stay read-only below, the invitation picker is not drawn at all, the picker
+        // starts at their own campsites the lottery already covers, and the save takes
+        // the joining-owner path that keeps the lottery as its primary owner wrote it
+        // apart from the campsites the editor controls.
+        val isJoiningOwnerEdit = initialLottery != null && initialLottery.ownerId != resolvedOwnerId
+
         val lotteryToSave = Lottery(
             ownerId = resolvedOwnerId,
             campsiteIds = selectedCampsites.map { it.id },
@@ -273,12 +282,37 @@ class LotteryEditActivity(
             }
         }
 
+        // A joining owner adds to the lottery AS ITS PRIMARY OWNER WROTE IT: the form's own
+        // fields (owner, invitations, parameters) belong to the creator's edit path only, so
+        // the joining save starts from the record on file and only the campsite is added.
+        val lotteryToSaveAgainst = if (isJoiningOwnerEdit) initialLottery ?: lotteryToSave else lotteryToSave
+
         LaunchedEffect(resolvedOwnerId) {
             if (resolvedOwnerId.isNotBlank()) {
                 controller.loadOwnerCampsites(resolvedOwnerId) { fetchedCampsites ->
                     ownerCampsitesList = fetchedCampsites
+                    // The picker starts at what the lottery already has checked, on both
+                    // edit paths: an editor's unchecked campsite is one they took OUT, so
+                    // a picker that started empty would read as one that removed every
+                    // campsite the lottery covers.
                     if (initialLottery != null && selectedCampsites.isEmpty()) {
                         selectedCampsites = fetchedCampsites.filter { it.id in initialLottery.campsiteIds }.toSet()
+                    }
+                }
+                // A primary owner owns the whole booking, so a campsite an invited owner
+                // added is theirs to take out as well: the picker shows it, already
+                // checked, and leaving it unchecked is what removes it. A joining owner
+                // has no say about someone else's campsite, so nothing extra is shown
+                // to them.
+                if (initialLottery != null && !isJoiningOwnerEdit) {
+                    controller.loadCampsitesCoveredBy(resolvedOwnerId) { coveredCampsites ->
+                        val notTheirOwn = coveredCampsites.filter {
+                            it.id in initialLottery.campsiteIds && it.ownerId != resolvedOwnerId
+                        }
+                        if (notTheirOwn.isNotEmpty()) {
+                            ownerCampsitesList = ownerCampsitesList + notTheirOwn
+                            selectedCampsites = selectedCampsites + notTheirOwn.toSet()
+                        }
                     }
                 }
             }
@@ -316,20 +350,13 @@ class LotteryEditActivity(
 
         fun formatDateRange(start: Long?, end: Long?): String {
             if (start == null || end == null) return ""
-            val formatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
             // The picker's boundaries are UTC-midnight millis (DateRangePickerModal);
             // formatting them in the device timezone would show the day before on
             // devices west of UTC, so the calendar day is kept on the UTC basis.
-            formatter.timeZone = TimeZone.getTimeZone("UTC")
-            return "${formatter.format(Date(start))} - ${formatter.format(Date(end))}"
+            return "${utcDateWordsOf(start)} - ${utcDateWordsOf(end)}"
         }
 
-        val isEditMode = initialLottery != null
         val canEditLotteryPeriods = !isEditMode
-        // A joining owner edits a lottery owned by someone else: they may only change
-        // their own campsites, so the parameter fields stay read-only below and the
-        // save takes the joining-owner path that keeps the other owners' campsites.
-        val isJoiningOwnerEdit = initialLottery != null && initialLottery.ownerId != resolvedOwnerId
         val today = DateUtils.today()
 
 // Take local snapshots of the delegated Compose state properties.
@@ -350,10 +377,8 @@ class LotteryEditActivity(
             ?.takeIf { it > 0L }
             ?.let { DateUtils.utcDate(it) }
 
-// Booking must begin the day after registration ends.
-        val earliestBooking = registrationEndDate?.let {
-            DateUtils.dayAfter(it)
-        }
+// Booking may open ON the day registration ends; the draw itself is what gates bookings.
+        val earliestBooking = registrationEndDate
 
         val registrationError = when {
             currentRegStartMillis != null &&
@@ -374,8 +399,8 @@ class LotteryEditActivity(
             currentBookingStartMillis != null &&
                     currentBookingEndMillis != null &&
                     currentRegEndMillis != null &&
-                    currentBookingStartMillis <= currentRegEndMillis ->
-                "Booking must start after the registration period ends."
+                    currentBookingStartMillis < currentRegEndMillis ->
+                "Booking cannot start before the day registration ends."
 
             currentBookingStartMillis != null &&
                     currentBookingEndMillis != null &&
@@ -394,6 +419,36 @@ class LotteryEditActivity(
                 "Available dates can't be in the past."
             else -> null
         }
+        // The numeric fields answer the same way the date fields do: the reason a value
+        // fails is drawn under the field it came from, not only in the list by the save
+        // button. A blank field is not a failure, it is a field not filled in yet.
+        val winnersCount = numberOfWinners.toIntOrNull() ?: 0
+        val winnersError = when {
+            numberOfWinners.isNotBlank() && winnersCount < 1 ->
+                "Must be at least 1."
+            numberOfWinners.isNotBlank() && winnersCount >= Int.MAX_VALUE ->
+                "Must be below ${Int.MAX_VALUE}."
+            else -> null
+        }
+
+        val capacityCount = waitlistCapacity.toIntOrNull() ?: 0
+        val capacityError = when {
+            waitlistCapacity.isNotBlank() && capacityCount < winnersCount ->
+                "Must be at least the number of winners ($winnersCount), or blank for unlimited."
+            else -> null
+        }
+
+        // One lottery at a time per campsite: the same read the join path answers from says
+        // whether a campsite picked here already stands in a lottery that has not been drawn.
+        var blockedByUndrawnLottery by remember { mutableStateOf(false) }
+        LaunchedEffect(selectedCampsites.map { it.id }, initialLottery?.id) {
+            controller.hasUndrawnLotteryFor(
+                campsiteIds = selectedCampsites.map { it.id },
+                excludingId = initialLottery?.id ?: "",
+                onResult = { blocked -> blockedByUndrawnLottery = blocked }
+            )
+        }
+
         // Create sets the range. Edit shows it read-only and blocks dates instead,
         // unless the lottery predates this feature and has no range yet.
         val canEditRange = !isEditMode || initialLottery?.availableStartDate.isNullOrBlank()
@@ -431,7 +486,7 @@ class LotteryEditActivity(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedTextField(
-                    value = if (selectedCampsites.isEmpty()) "" else selectedCampsites.joinToString(", ") { it.campName },
+                    value = if (selectedCampsites.isEmpty()) "" else selectedCampsites.joinToString(", ") { campsiteLabelOf(it) },
                     onValueChange = {},
                     readOnly = true,
                     label = { Text("Pick Campsites") },
@@ -500,102 +555,103 @@ class LotteryEditActivity(
 
             // Invite Owners: an optional name search narrows the list of the app's
             // other owners, and any number of them may be checked to receive an
-            // invitation to join this lottery (US 02.04.08).
-            OutlinedTextField(
-                value = ownerNameSearch,
-                onValueChange = { ownerNameSearch = it },
-                label = { Text("Search Owners by Name (optional)") },
-                modifier = Modifier.testTag("owner_search_field").fillMaxWidth()
-            )
-
-            val inviteeChoices = invitedOwnerCandidates.filter {
-                ownerNameSearch.isBlank() ||
-                    it.name.contains(ownerNameSearch, ignoreCase = true) ||
-                    it.id.contains(ownerNameSearch, ignoreCase = true)
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = inviteDropdownExpanded,
-                onExpandedChange = { inviteDropdownExpanded = !inviteDropdownExpanded },
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            // invitation to join this lottery (US 02.04.08). Only the primary owner's
+            // edit path offers them: an owner who joined by invitation cannot invite
+            // anyone further, so the picker is not drawn for them at all.
+            if (!isJoiningOwnerEdit) {
                 OutlinedTextField(
-                    value = if (checkedInvitees.isEmpty()) "" else checkedInvitees.joinToString(", ") { it.name.ifBlank { it.id } },
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Invite Owners") },
-                    trailingIcon = {
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = inviteDropdownExpanded)
-                    },
-                    colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                    modifier = Modifier.testTag("invite_field").fillMaxWidth()
+                    value = ownerNameSearch,
+                    onValueChange = { ownerNameSearch = it },
+                    label = { Text("Search Owners by Name (optional)") },
+                    modifier = Modifier.testTag("owner_search_field").fillMaxWidth()
                 )
 
-                // The invited-owner list scrolls with a locked height: the app can
-                // hold more owners than fit on the screen, and the menu used to
-                // grow to fit them all at once. Six candidate rows stay visible
-                // at a time and the rest are reached by scrolling.
-                if (inviteDropdownExpanded) {
-                    val inviteRowHeight = 56.dp
-                    val visibleInviteRows = 6
-                    Surface(
-                        color = Color.White,
-                        shape = RoundedCornerShape(16.dp),
+                val inviteeChoices = invitedOwnerCandidates.filter {
+                    ownerNameSearch.isBlank() ||
+                        it.name.contains(ownerNameSearch, ignoreCase = true) ||
+                        it.id.contains(ownerNameSearch, ignoreCase = true)
+                }
+
+                ExposedDropdownMenuBox(
+                    expanded = inviteDropdownExpanded,
+                    onExpandedChange = { inviteDropdownExpanded = !inviteDropdownExpanded },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = if (checkedInvitees.isEmpty()) "" else checkedInvitees.joinToString(", ") { profileLabelOf(it.id, listOf(it)) },
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Invite Owners") },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = inviteDropdownExpanded)
+                        },
+                        colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                        // the menu anchors on this field; without the anchor the panel
+                        // below has no owner and the dropdown never opens (regression 4)
                         modifier = Modifier
+                            .testTag("invite_field")
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             .fillMaxWidth()
-                            .height(inviteRowHeight * visibleInviteRows)
+                    )
+
+                    // The invited-owner list is a dropdown menu, the same shape the campsite
+                    // picker above uses: tapping a row checks that owner, and every candidate
+                    // the app holds is offered.
+                    ExposedDropdownMenu(
+                        expanded = inviteDropdownExpanded,
+                        onDismissRequest = { inviteDropdownExpanded = false }
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (inviteeChoices.isEmpty()) {
-                                Text(
-                                    text = "No other owners to invite",
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                            } else {
-                                inviteeChoices.forEach { candidate ->
-                                    val isSelected = candidate in checkedInvitees
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.fillMaxWidth().height(inviteRowHeight)
-                                    ) {
-                                        Checkbox(
-                                            checked = isSelected,
-                                            modifier = Modifier.testTag("invite_choice"),
-                                            onCheckedChange = { checked ->
-                                                checkedInvitees =
-                                                    if (checked) {
-                                                        checkedInvitees + candidate
-                                                    } else {
-                                                        checkedInvitees - candidate
-                                                    }
-                                            }
-                                        )
-                                        Column {
-                                            Text(
-                                                text = candidate.name.ifBlank { candidate.id },
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = FontWeight.Medium
+                        if (inviteeChoices.isEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("No other owners to invite") },
+                                modifier = Modifier.testTag("invite_choice"),
+                                onClick = { inviteDropdownExpanded = false }
+                            )
+                        } else {
+                            inviteeChoices.forEach { candidate ->
+                                val isSelected = candidate in checkedInvitees
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Checkbox(
+                                                checked = isSelected,
+                                                onCheckedChange = null
                                             )
-                                            if (candidate.name.isNotBlank()) {
+                                            Column {
                                                 Text(
-                                                    text = candidate.id,
-                                                    style = MaterialTheme.typography.bodySmall
+                                                    text = profileLabelOf(candidate.id, listOf(candidate)),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
                                         }
+                                    },
+                                    modifier = Modifier.testTag("invite_choice"),
+                                    onClick = {
+                                        checkedInvitees = if (isSelected) {
+                                            checkedInvitees - candidate
+                                        } else {
+                                            checkedInvitees + candidate
+                                        }
                                     }
-                                }
+                                )
                             }
                         }
                     }
                 }
+            }
+
+            if (blockedByUndrawnLottery) {
+                Text(
+                    text = "One of these campsites is already in a lottery that has not been drawn. A campsite can only be in one lottery at a time.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("lottery_duplicate_notice")
+                )
             }
 
             if (!isJoiningOwnerEdit) {
@@ -604,6 +660,13 @@ class LotteryEditActivity(
                     onValueChange = { numberOfWinners = it },
                     label = { Text("Number of Winners") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = winnersError != null,
+                    supportingText = {
+                        Text(
+                            winnersError
+                                ?: "How many entrants win this lottery"
+                        )
+                    },
                     modifier = Modifier.testTag("winners_field").fillMaxWidth()
                 )
 
@@ -612,6 +675,13 @@ class LotteryEditActivity(
                     onValueChange = { waitlistCapacity = it },
                     label = { Text("Waitlist Capacity (leave blank for unlimited)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = capacityError != null,
+                    supportingText = {
+                        Text(
+                            capacityError
+                                ?: "Leave blank to let any number of entrants in"
+                        )
+                    },
                     modifier = Modifier.testTag("waitlist_field").fillMaxWidth()
                 )
 
@@ -620,9 +690,7 @@ class LotteryEditActivity(
                     value = if (regStartMillis == null || regEndMillis == null) {
                         ""
                     } else {
-                        "${DateUtils.pretty(DateUtils.utcDate(regStartMillis!!))} - ${
-                            DateUtils.pretty(DateUtils.utcDate(regEndMillis!!))
-                        }"
+                        "${utcDateWordsOf(regStartMillis!!)} - ${utcDateWordsOf(regEndMillis!!)}"
                     },
                     onValueChange = {},
                     readOnly = true,
@@ -665,9 +733,7 @@ class LotteryEditActivity(
                     value = if (bookingStartMillis == null || bookingEndMillis == null) {
                         ""
                     } else {
-                        "${DateUtils.pretty(DateUtils.utcDate(bookingStartMillis!!))} - ${
-                            DateUtils.pretty(DateUtils.utcDate(bookingEndMillis!!))
-                        }"
+                        "${utcDateWordsOf(bookingStartMillis!!)} - ${utcDateWordsOf(bookingEndMillis!!)}"
                     },
                     onValueChange = {},
                     readOnly = true,
@@ -724,7 +790,7 @@ class LotteryEditActivity(
                     )
                 } else {
                     OutlinedTextField(
-                        value = "${DateUtils.pretty(availStart)} - ${DateUtils.pretty(availEnd)}",
+                        value = "${dateWordsOfIsoText(availStart)} - ${dateWordsOfIsoText(availEnd)}",
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Available Dates") },
@@ -879,17 +945,21 @@ class LotteryEditActivity(
                     Text("Cancel")
                 }
                 Button(
-                    enabled = lotteryToSave.isValid(
-                        System.currentTimeMillis(),
-                        isEditMode = isEditMode
-                    ),
+                    // A campsite that already stands in an undrawn lottery takes no second
+                    // one; the notice above names which campsite is the clash.
+                    enabled = !blockedByUndrawnLottery &&
+                            lotteryToSaveAgainst.isValid(
+                                System.currentTimeMillis(),
+                                isEditMode = isEditMode
+                            ),
                     onClick = {
                         if (isJoiningOwnerEdit) {
-                            // Joining owners save through the controller path that keeps
-                            // the other owners' campsites and every parameter unchanged
+                            // Joining owners add their own campsite to the lottery as it is
+                            // on file: its primary owner and every parameter stay exactly as
+                            // they were written, and no second lottery is ever made.
                             controller.saveCampsitesEditedBy(
                                 editorId = resolvedOwnerId,
-                                lottery = lotteryToSave,
+                                lottery = lotteryToSaveAgainst,
                                 selectedCampsiteIds = selectedCampsites.map { it.id },
                                 onSuccess = {
                                     navigateBackwards()
@@ -920,13 +990,23 @@ class LotteryEditActivity(
                 // close and draw now; the booking window moves onto today so the whole
                 // lifecycle can be tested
                 val closingLottery = initialLottery
+                // A lottery is force-closed once: once the draw is stored the button is
+                // no longer offered, and the edit form is left so the lottery view shows
+                // the closed record rather than the parameters this form still holds.
+                var forceClosed by remember { mutableStateOf(false) }
                 Button(
+                    enabled = !forceClosed,
                     onClick = {
                         controller.forceCloseLottery(
                             lottery = closingLottery,
                             nameOfCampsite = { id ->
-                                ownerCampsitesList.firstOrNull { it.id == id }?.campName
-                                    ?: id
+                                campsiteLabelOf(ownerCampsitesList.firstOrNull { it.id == id })
+                            },
+                            onDone = { stored ->
+                                if (stored) {
+                                    forceClosed = true
+                                    navigateBackwards()
+                                }
                             }
                         )
                     },

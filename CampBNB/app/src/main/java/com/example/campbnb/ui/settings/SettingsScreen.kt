@@ -1,7 +1,5 @@
 package com.example.campbnb.ui.settings
 
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +56,7 @@ import com.example.campbnb.viewModels.SettingsDisplayController
  * 25-11-26: Prompted Claude Sonnet 5.5 to write a standard app policy and format it for the
  * strings.xml file
  */
-/** The dropdown groups the Settings screen can mount, by stable name. */
+/** The dropdown groups a role's settings menu can name, by stable name. */
 enum class SettingsGroupId {
     APP_VIEW_SWITCH, ADMIN_SETTINGS, ENTRANT_SETTINGS, OWNER_SETTINGS
 }
@@ -72,7 +70,7 @@ fun groupLabel(groupId: SettingsGroupId): String = when (groupId) {
 }
 
 /**
- * Which dropdown groups the Settings screen shows, and in what order.
+ * Which dropdown groups a role's settings menu names, and in what order.
  *
  * An admin's own settings come first with the app view switch first there, and
  * while the admin is currently viewing as another role, that role's settings
@@ -102,147 +100,42 @@ fun settingsGroupsFor(role: UserRole, currentView: AppView): List<SettingsGroupI
 }
 
 /**
- * The Settings screen body: a back button in the top left, a Settings header in the
- * top center, and the dropdown menu of settings groups across the rest of the page.
+ * The app policy, as the pop-up every viewer of the settings reads. The Settings screen
+ * and the Profile view both open this one, so the policy words live in a single place
+ * rather than being written twice where the settings are drawn.
  *
- * The screen takes the entire page as a navigation screen, but its registration is
- * done separately: this composable is only the body. Pressing back calls the passed-in
- * lambda, so the user goes back to the screen they were just on.
- *
- * The settings controllers should be created and kept by the caller, so their values
- * stay alive across re-renders; the defaults only serve standalone use.
+ * @param onDismiss Runs when the reader closes the pop-up, by dismissing it or by the
+ *     confirm button.
  */
 @Composable
-fun SettingsScreen(
-    back: () -> Unit,
-    role: UserRole,
-    viewSettings: AppViewSettingController,
-    entrantSettings: EntrantSettingsController = EntrantSettingsController(),
-    ownerSettings: OwnerSettingsController = OwnerSettingsController(),
-    adminSettingsContent: @Composable () -> Unit = { AdminSettingsPlaceholder() },
-    notificationPreferences: NotificationPreferencesService = NoNotificationPreferencesService(),
-    appSettings: AppSettingsService = NoAppSettingsService(),
-    userIdForSettings: String = "",
-) {
-    val display = remember { SettingsDisplayController() }
-    val currentView = viewSettings.viewSetting.collectAsStateWithLifecycle()
-    var showPolicyDialog by remember { mutableStateOf(false) }
-
-    val context = LocalContext.current
-    // A pending dropdown choice means there are unsaved changes.
-    val pendingDelivery by entrantSettings.pendingDelivery.collectAsStateWithLifecycle()
-    val hasUnsavedChanges = pendingDelivery != null
-    var showDiscardDialog by remember { mutableStateOf(false) }
-
-    // Backing out with unsaved changes asks first; otherwise it just goes back.
-    val guardedBack: () -> Unit = {
-        if (hasUnsavedChanges) showDiscardDialog = true else back()
-    }
-    // The system back gesture gets the same guard as the on-screen chevron.
-    BackHandler(enabled = hasUnsavedChanges) { showDiscardDialog = true }
-
-    Column(
-        modifier = Modifier.padding(top = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        BarWithBackChevronAndHeaderCentered(guardedBack, "Settings")
-        settingsGroupsFor(role, currentView.value).forEach { groupId ->
-            SettingsDropdown(display, groupId) {
-                when (groupId) {
-                    SettingsGroupId.APP_VIEW_SWITCH -> ViewSwitchMenu(
-                        display,
-                        viewSettings,
-                        appSettings,
-                        userIdForSettings
-                    )
-                    SettingsGroupId.ADMIN_SETTINGS -> adminSettingsContent()
-                    SettingsGroupId.ENTRANT_SETTINGS -> EntrantSettingsItems(
-                        settings = entrantSettings
-                    )
-                    SettingsGroupId.OWNER_SETTINGS -> OwnerSettingsItems(ownerSettings)
-                }
+fun AppPolicyDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "App Policy",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Box(
+                modifier = Modifier
+                    .heightIn(max = 400.dp) // Constrains popup height
+                    .verticalScroll(rememberScrollState()) // Makes text scrollable
+            ) {
+                Text(
+                    text = stringResource(id = R.string.app_policy),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Update: always shown, disabled until a setting changes. Pressing it applies
-        // the change instantly and saves it in the background.
-        GradientBarButton(
-            text = "Update",
-            enabled = hasUnsavedChanges,
-            onClick = {
-                val toSave = entrantSettings.commitPending()
-                notificationPreferences.setNotificationSettings(userIdForSettings, toSave) { result ->
-                    if (result.isFailure) {
-                        Toast.makeText(context, "Could not save settings", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            },
-            modifier = Modifier
-                .testTag("settings_update")
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp)
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // App Policy displays for all roles as I feel it's relevant for more than just entrant
-        GradientBarButton(
-            text = "App Policy",
-            onClick = { showPolicyDialog = true },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)
-        )
-
-        if (showPolicyDialog) {
-            AlertDialog(
-                onDismissRequest = { showPolicyDialog = false },
-                title = {
-                    Text(
-                        text = "App Policy",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                text = {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(max = 400.dp) // Constrains popup height
-                            .verticalScroll(rememberScrollState()) // Makes text scrollable
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.app_policy),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showPolicyDialog = false }) {
-                        Text("Close")
-                    }
-                }
-            )
-        }
-
-        // Leaving with unsaved changes: Cancel stays here with the changes held,
-        // Discard drops them and goes back.
-        if (showDiscardDialog) {
-            AlertDialog(
-                onDismissRequest = { showDiscardDialog = false },
-                title = { Text("Discard changes?") },
-                text = { Text("You have unsaved settings. Continuing to navigate back will discard your changes.") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showDiscardDialog = false
-                        entrantSettings.discardPending()
-                        back()
-                    }) { Text("Discard") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDiscardDialog = false }) { Text("Cancel") }
-                }
-            )
-        }
-    }
+    )
 }
 
 /**
@@ -254,7 +147,7 @@ fun SettingsScreen(
  * @param content The group's settings, rendered only while the dropdown is open.
  */
 @Composable
-private fun SettingsDropdown(
+fun SettingsDropdown(
     display: SettingsDisplayController,
     groupId: SettingsGroupId,
     content: @Composable () -> Unit,
@@ -286,13 +179,16 @@ private fun SettingsDropdown(
  * expansion is still the display controller's state, and a dismissal through the
  * menu's own closing runs the same controller toggle so the two never disagree.
  *
+ * The Settings screen and the Profile view both mount this one, so the switch exists
+ * in exactly one place.
+ *
  * @param display The holder of the dropdown expansion state.
  * @param viewSettings The app view setting controller to move.
  * @param appSettings The storage that keeps the chosen view between app lifetimes.
  * @param userId The user whose record the chosen view is saved under.
  */
 @Composable
-private fun ViewSwitchMenu(
+fun ViewSwitchMenu(
     display: SettingsDisplayController,
     viewSettings: AppViewSettingController,
     appSettings: AppSettingsService,
@@ -323,9 +219,13 @@ private fun ViewSwitchMenu(
     )
 }
 
-/** The entrant settings group: the entrant's settings entries. */
+/**
+ * The entrant settings entries, drawn by the signed-in user's Profile view.
+ *
+ * @param settings The holder of the entrant's own setting values.
+ */
 @Composable
-private fun EntrantSettingsItems(settings: EntrantSettingsController) {
+fun EntrantSettingsItems(settings: EntrantSettingsController) {
     val bookingsOrder = settings.bookingSortSetting.collectAsStateWithLifecycle()
     val inboxAlerts = settings.inboxAlertsSetting.collectAsStateWithLifecycle()
     val messagesFilter = settings.messageFilterSetting.collectAsStateWithLifecycle()
@@ -397,9 +297,13 @@ private fun deliveryLabel(delivery: ConfirmationDelivery): String = when (delive
     ConfirmationDelivery.CSV -> "CSV download"
 }
 
-/** The owner settings group: the owner's placeholder settings entries. */
+/**
+ * The owner settings entries, drawn by the signed-in user's Profile view.
+ *
+ * @param settings The holder of the owner's own setting values.
+ */
 @Composable
-private fun OwnerSettingsItems(settings: OwnerSettingsController) {
+fun OwnerSettingsItems(settings: OwnerSettingsController) {
     val listingVisibility = settings.listingVisibilitySetting.collectAsStateWithLifecycle()
     val lotteryAccepting = settings.lotteryOpenSetting.collectAsStateWithLifecycle()
     val availabilityNotice = settings.availabilityNoticeSetting.collectAsStateWithLifecycle()
@@ -411,17 +315,6 @@ private fun OwnerSettingsItems(settings: OwnerSettingsController) {
     }
 }
 
-/** Placeholder admin settings groups: the admin's section is worked separately. */
-@Composable
-private fun AdminSettingsPlaceholder() {
-    Column (
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    )
-    {
-        SettingsEntry("Policy review", "placeholder")
-        SettingsEntry("Flagged content", "placeholder")
-    }
-}
 
 /** One label-and-current-value row of an opened group. */
 @Composable

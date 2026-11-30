@@ -21,8 +21,6 @@ import com.example.campbnb.models.UserModel
 import com.example.campbnb.ui.components.UserRole
 import com.example.campbnb.ui.screens.ProfileScreen
 import com.example.campbnb.ui.screens.PlaceholderTab
-import com.example.campbnb.ui.screens.QrOldCodeNoticeScreen
-import com.example.campbnb.ui.settings.SettingsScreen
 import com.example.campbnb.ui.shared.observeModel
 import com.example.campbnb.ui.shared.toUserRole
 import com.example.campbnb.viewModels.AppViewSettingController
@@ -32,12 +30,17 @@ import com.example.campbnb.viewModels.OwnerSettingsController
 
 fun NavGraphBuilder.MiscGraph(
     onNavBack: () -> Unit,
-    navToCampsiteDetails: (role:UserRole, id: String) -> Unit,
-    navToSettings: (role: UserRole) -> Unit,
+    navToCampsiteDetails: (role: UserRole, id: String) -> Unit,
+    // The campsite a code's link names, opened in the ONE navigation that also takes the
+    // code's own typed frame out of the stack: that frame carries the code's id, so it
+    // cannot be dropped the way the reservations bridge was, and a pop asked of a
+    // separate navigation is a move the following push may not keep.
+    openCampsiteFromCode: (role: UserRole, id: String) -> Unit,
     navToMyCampsites: () -> Unit,
     navToStart: () -> Unit,
 
     userModel: UserModel,
+    userRepository: UserRepository,
 
     appViewSettings: AppViewSettingController,
     entrantSettings: EntrantSettingsController,
@@ -46,32 +49,22 @@ fun NavGraphBuilder.MiscGraph(
     appSettings: AppSettingsService,
     userIdForSettings: String,
 ) {
-    composable<Screen.Settings> { entry ->
-        // need to know our role so we can show
-        // the relevant settings
-        val role = entry.toRoute<Screen.Settings>().role
-        SettingsScreen(
-            back = onNavBack,
-            role = role,
-            viewSettings = appViewSettings,
-            entrantSettings = entrantSettings,
-            ownerSettings = ownerSettings,
-            notificationPreferences = notificationPreferences,
-            appSettings = appSettings,
-            userIdForSettings = userIdForSettings
-        )
-    }
-
+    // The Settings screen is no longer a screen of its own: the whole settings
+    // surface — a role's own settings, the app view switch and the app policy —
+    // is drawn on the Profile view below, which is why the settings controllers
+    // are handed to that mount.
     // The signed-in user's own profile (US 03.09.01, US 03.10.01): the three shown
     // fields are written through the database and the delete drops the profile and
     // returns to the start. The role the profile shows is the signed-in user's own
     // privileges, the same derivation the sign-in and the code links use, so the
-    // profile never shows a role the user does not hold.
+    // profile never shows a role the user does not hold. The signed-in user's own
+    // settings are shown here too, which is why the settings controllers are handed
+    // to this mount rather than to the Settings screen.
     composable<Screen.Profile> {
         val context = LocalContext.current
         var isSaving by remember { mutableStateOf(false) }
         var isDeleting by remember { mutableStateOf(false) }
-        val userController = remember { UserController(userModel, UserRepository()) }
+        val userController = remember { UserController(userModel, userRepository) }
         // Redraw when the model changes, so a new or removed profile image shows right away.
         observeModel(userModel)
         val privileges = userModel.currentUser?.roles ?: emptyList()
@@ -123,6 +116,10 @@ fun NavGraphBuilder.MiscGraph(
                     }
                 }
             },
+            entrantSettings = entrantSettings,
+            ownerSettings = ownerSettings,
+            notificationPreferences = notificationPreferences,
+            userIdForSettings = userIdForSettings,
             onDeleteProfile = {
                 val current = userModel.currentUser
                 if (current != null && !isDeleting) {
@@ -142,7 +139,8 @@ fun NavGraphBuilder.MiscGraph(
                     }
                 }
             },
-            onOpenSettings = { navToSettings(toUserRole(role)) },
+            viewSettings = appViewSettings,
+            appSettings = appSettings,
             onManageCampsites = { navToMyCampsites() },
             onImageChanged = { image ->
                 userController.setProfileImage(image) { saved ->
@@ -164,10 +162,13 @@ fun NavGraphBuilder.MiscGraph(
     // pendingScreen, the same bridge a notification tap uses, and the sign-in ran
     // before this first render, so the user's data populates. A live code names
     // its campsite: this invisible typed frame opens the details page and pops
-    // itself out of the stack like the reservations bridge does, so the first
-    // back press goes to Home, not to this blank frame (a white screen). The role
-    // carried into the key is the signed-in user's own privileges, the same
-    // derivation the login flow uses.
+    // ITSELF out of the stack, in the one navigation that lands there — the pop
+    // and the push are a single move, not a pop asked of one navigation and a
+    // push asked of the next. Two calls back to back left the outcome to
+    // whichever one the navigation kept: the reported landing back at Home, and
+    // a frame left under the details page is a blank one the back button has to
+    // leave behind. The role carried into the key is the signed-in user's own
+    // privileges, the same derivation the login flow uses.
     composable<Screen.QrLinkRoute> { entry ->
         val campsiteID = entry.toRoute<Screen.QrLinkRoute>().campsiteID
         LaunchedEffect(campsiteID) {
@@ -178,16 +179,8 @@ fun NavGraphBuilder.MiscGraph(
                     Role.OWNER in privileges -> Role.OWNER
                     else -> Role.ENTRANT
                 }
-                onNavBack()
-                navToCampsiteDetails(toUserRole(role), campsiteID)
+                openCampsiteFromCode(toUserRole(role), campsiteID)
             }
         }
-    }
-
-    // A dead code's link — its stop already past, or no expiry at all — answers
-    // the old-code notice in place of any destination; back goes where the link
-    // would otherwise have been.
-    composable<Screen.OldQRCode> {
-        QrOldCodeNoticeScreen(back = onNavBack)
     }
 }

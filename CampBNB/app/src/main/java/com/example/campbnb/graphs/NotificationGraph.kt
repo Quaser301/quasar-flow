@@ -20,6 +20,7 @@ import com.example.campbnb.controller.NotificationController
 import com.example.campbnb.controller.UserController
 import com.example.campbnb.data.CampsiteRepository
 import com.example.campbnb.data.NotificationRepository
+import com.example.campbnb.data.NotificationCommand
 import com.example.campbnb.data.ReservationRepository
 import com.example.campbnb.data.UserRepository
 import com.example.campbnb.destinations.CorrespondenceDestination
@@ -27,6 +28,11 @@ import com.example.campbnb.destinations.InvitationDestination
 import com.example.campbnb.models.BookingCardData
 import com.example.campbnb.models.UserModel
 import com.example.campbnb.ui.inbox.CorrespondenceTabs
+import com.example.campbnb.ui.components.campsiteLabelOf
+import com.example.campbnb.ui.components.describeLotteryEntryStatus
+import com.example.campbnb.ui.components.unresolvableProfileLabel
+import com.example.campbnb.ui.screens.BookingTab
+import com.example.campbnb.ui.screens.BookingsScreen
 import com.example.campbnb.ui.screens.EntrantReservationScreen
 import com.example.campbnb.ui.screens.ReservationsTab
 import com.example.campbnb.ui.screens.CampsiteCardData
@@ -76,7 +82,12 @@ import com.example.campbnb.models.reservationsForTab
 
 @RequiresApi(Build.VERSION_CODES.O)
 fun NavGraphBuilder.CorrespondenceGraph(
-    currentUserIsOwner: Boolean,
+    // Whether the view the app is currently in acts as an owner: asked again each time a
+    // screen draws, because the live view setting changes while the app is running and
+    // decides the tabs a viewer reaches. The signed-in role does not: an entrant never
+    // reaches the sent notices, and an owner who is being viewed as an entrant does not
+    // either.
+    ownerViewActive: () -> Boolean,
     userId: String,
 
 
@@ -84,6 +95,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
     notifRepo: NotificationRepository,
     reservationRepo: ReservationRepository,
     campsiteRepo: CampsiteRepository,
+    lotteryRepo: LotteryRepository,
     // Writes the entrant's cancellation receipt (CSV) to Downloads (US 01.07.02).
     fileDownloadWriter: FileDownloadWriter,
 
@@ -105,35 +117,71 @@ fun NavGraphBuilder.CorrespondenceGraph(
 
     toastGen: (String, Int) -> Unit,
 
+    // How a profile reference the sent listing cannot look up is drawn. Only a viewer
+    // whose view may read raw database keys gets the key, and that is the caller's to
+    // say, since only it knows the view the app is in.
+    unresolvedProfileText: (String) -> String = unresolvableProfileLabel,
+    // Only the home-bar mount passes these. Under the bar a chat is not a place the app
+    // navigates to: a pushed bridge frame draws the messages tab again, so the back press
+    // that clears it reads as a press that did nothing — the reported extra press. The bar
+    // instead opens the chat as state in the tab the notice was tapped from, and closes it
+    // again when the bar enters the tab.
+    openChatHere: ((String?) -> Unit)? = null,
+    chatOpenFor: () -> String? = { null },
+) {
+    // Removing one of their own notices: the record is gone rather than marked, so neither
+    // the inbox nor a log lists it again. A viewer who cannot reach the store is told.
+    // The removal answers with whether the store confirmed it, which is what lets a log
+    // re-read itself once the entry really is gone.
+    val removeNotice: (String, (removed: Boolean) -> Unit) -> Unit = { id, onRemoved ->
+        notifRepo.run(
+            NotificationCommand.Delete(
+                notificationId = id,
+                onDone = { result ->
+                    if (result.isFailure) {
+                        val reason = result.exceptionOrNull()?.message ?: "the notice could not be removed"
+                        toastGen(
+                            "Could not remove that notice: $reason",
+                            Toast.LENGTH_SHORT
+                        )
+                        onRemoved(false)
+                    } else {
+                        onRemoved(true)
+                    }
+                }
+            )
+        )
+    }
 
-    ) {
     navigation<NavGraphNodes.CorrespondenceGraph>(startDestination = Screen.Notifications) {
         composable<Screen.Notifications> {
             // Notification and message destinations. Tapping a notification opens the notices a
             // viewer received: an owner's own list is the sent one, so their received notices
             // live under the Received tab, while every other viewer has a single notices tab.
             CorrespondenceDestination(
-                openTab = if (currentUserIsOwner) CorrespondenceTabs.RECEIVED_TAB else CorrespondenceTabs.NOTIFICATIONS_TAB,
+                openTab = if (ownerViewActive()) CorrespondenceTabs.RECEIVED_TAB else CorrespondenceTabs.NOTIFICATIONS_TAB,
                 onNavBack = onNavBack,
-                currentUserIsOwner = currentUserIsOwner,
+                ownerViewActive = ownerViewActive,
                 userId = userId,
                 repo = notifRepo,
                 notifController = notifControl,
                 msgController = msgControl,
-                onNavToNotif = navToNotif
+                onNavToNotif = navToNotif,
+                deleteNotice = removeNotice,
+                unresolvedProfileText = unresolvedProfileText,
+                userController = userControl,
+                savedUsers = userModel,
+                openChatHere = openChatHere,
+                chatOpenFor = chatOpenFor
             )
         }
 
-
         composable<Screen.Bookings> { backStackEntry ->
-
             val route = backStackEntry.toRoute<Screen.Bookings>()
 
             var selectedBookingTab by remember(userId, route.initialTab) {
                 mutableStateOf(route.initialTab)
             }
-
-            val lotteryRepo = remember { LotteryRepository() }
 
 
             val lotteryModel = remember { LotteryModel() }
@@ -304,7 +352,6 @@ fun NavGraphBuilder.CorrespondenceGraph(
                                     campsite.id to campsite.campName
                                 }
 
-
                                 // Load lottery information so each waiting-list entry
                                 // can be displayed with its campsite name.
                                 lotteryRepo.getAllLotteries(
@@ -365,27 +412,22 @@ fun NavGraphBuilder.CorrespondenceGraph(
 
 
                                                     val campsiteNames = lottery.campsiteIds
-                                                        .mapNotNull { campsiteId ->
-                                                            allCampsites.firstOrNull {
-                                                                it.id == campsiteId
-                                                            }?.campName
-                                                        }
-                                                        .ifEmpty {
-                                                            listOf("Campsite")
+                                                        .map { campsiteId ->
+                                                            campsiteLabelOf(
+                                                                allCampsites.firstOrNull {
+                                                                    it.id == campsiteId
+                                                                }
+                                                            )
                                                         }
 
-
+                                                    // Which states get a card at all stays this
+                                                    // listing's decision; the words are the app's
+                                                    // own, spelled once.
                                                     val cardStatus = when (entry.status) {
-                                                        LotteryEntryStatus.WAITING_FOR_DRAW ->
-                                                            "Waiting for draw"
-
-
-                                                        LotteryEntryStatus.WON_AWAITING_RESPONSE ->
-                                                            "Won — response needed"
-
-
+                                                        LotteryEntryStatus.WAITING_FOR_DRAW,
+                                                        LotteryEntryStatus.WON_AWAITING_RESPONSE,
                                                         LotteryEntryStatus.ACCEPTED ->
-                                                            "Select dates"
+                                                            describeLotteryEntryStatus(entry.status)
 
 
                                                         else -> null
@@ -1041,15 +1083,30 @@ fun NavGraphBuilder.CorrespondenceGraph(
 
 
         composable<Screen.Messages> {
+            // Entering the tab closes whatever chat the last tap left open, so a fresh
+            // visit shows the list and not a chat left over from before. This runs once
+            // per time the frame opens, not on every draw, so a chat a tap opens while
+            // the frame is up stays open.
+            if (openChatHere != null) {
+                LaunchedEffect(Unit) {
+                    openChatHere(null)
+                }
+            }
             CorrespondenceDestination(
                 openTab = CorrespondenceTabs.MESSAGES_TAB,
                 onNavBack = onNavBack,
-                currentUserIsOwner = currentUserIsOwner,
+                ownerViewActive = ownerViewActive,
                 userId = userId,
                 repo = notifRepo,
                 notifController = notifControl,
                 msgController = msgControl,
-                onNavToNotif = navToNotif
+                onNavToNotif = navToNotif,
+                deleteNotice = removeNotice,
+                unresolvedProfileText = unresolvedProfileText,
+                userController = userControl,
+                savedUsers = userModel,
+                openChatHere = openChatHere,
+                chatOpenFor = chatOpenFor
             )
         }
 
@@ -1058,30 +1115,20 @@ fun NavGraphBuilder.CorrespondenceGraph(
             CorrespondenceDestination(
                 openTab = CorrespondenceTabs.NOTIFICATIONS_TAB,
                 onNavBack = onNavBack,
-                currentUserIsOwner = currentUserIsOwner,
+                ownerViewActive = ownerViewActive,
                 userId = userId,
                 repo = notifRepo,
                 notifController = notifControl,
                 msgController = msgControl,
-                onNavToNotif = navToNotif
+                onNavToNotif = navToNotif,
+                deleteNotice = removeNotice,
+                unresolvedProfileText = unresolvedProfileText,
+                userController = userControl,
+                savedUsers = userModel,
+                openChatHere = openChatHere,
+                chatOpenFor = chatOpenFor
             )
         }
-
-
-
-/*
-        // Tapping a RESERVATION-type notification opens the reservations view. The
-        // bridge pops its own frame before the push: a frame left on the stack — even
-        // this invisible typed one — would otherwise keep it under the reservations
-        // screen, and the first back press would land on it instead of the view the
-        // notification was tapped from. Naming the live Home frame with a typed popUpTo
-        // could not work (Home is a parameterized route; the pop matched nothing,
-        // emptied the stack and left the reservations view as the only entry — reported
-        // regression 7's reservations half).
-        composable<Screen.NotifReservations> {
-            // Temporary placeholder while notification routing is updated.
-        }
-*/
 
 
 
@@ -1094,6 +1141,7 @@ fun NavGraphBuilder.CorrespondenceGraph(
             InvitationDestination(
                 viewerId = userId,
                 notificationController = notifControl,
+                lotteryRepository = lotteryRepo,
                 navToLotteryMon = navToLotteryMon,
                 navToReservations = navToReservations,
                 goToReservations = goToReservations,
@@ -1108,13 +1156,17 @@ fun NavGraphBuilder.CorrespondenceGraph(
             CorrespondenceDestination(
                 openTab = CorrespondenceTabs.MESSAGES_TAB,
                 onNavBack = onNavBack,
-                currentUserIsOwner = currentUserIsOwner,
+                ownerViewActive = ownerViewActive,
                 userId = userId,
                 repo = notifRepo,
                 notifController = notifControl,
                 msgController = msgControl,
                 onNavToNotif = navToNotif,
-                openReservationId = reservationID
+                openReservationId = reservationID,
+                deleteNotice = removeNotice,
+                unresolvedProfileText = unresolvedProfileText,
+                userController = userControl,
+                savedUsers = userModel
             )
         }
     }

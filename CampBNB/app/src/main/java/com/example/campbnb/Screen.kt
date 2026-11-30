@@ -65,9 +65,6 @@ sealed interface Screen {
     data object Role: Screen
 
     @Serializable
-    data class Settings(val role: UserRole): Screen
-
-    @Serializable
     data class Search(
         val role: UserRole,
         val query: String = "",
@@ -138,11 +135,6 @@ sealed interface Screen {
     data object Notifications : Screen
 
     @Serializable
-    // The typed destination a tapped RESERVATION-type notice opens — the typed twin of
-    // the NotificationRoutes.RESERVATIONS route text (notifications.md pairs the two).
-    data object NotifReservations : Screen
-
-    @Serializable
     data class BookingEntry(val lotteryID: String) : Screen
 
     @Serializable
@@ -150,7 +142,4 @@ sealed interface Screen {
 
     @Serializable
     data class QrLinkRoute(val campsiteID:String) : Screen
-
-    @Serializable
-    data object OldQRCode : Screen
 }

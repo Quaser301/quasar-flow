@@ -35,6 +35,7 @@ fun toDetails(campsite: Campsite, model: CampsiteModel): CampsiteDetails {
         rating = model.averageRating(campsite.id),
         reviewCount = model.ratingCount(campsite.id),
         tags = campsite.tags,
+        amenities = campsite.campAmenities,
         capacityGuests = campsite.maxOccupancy,
         location = campsite.campLoc,
         description = campsite.campDesc

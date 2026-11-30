@@ -41,8 +41,12 @@ import com.example.campbnb.data.NotificationPreferencesService
 import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.NotificationSettings
 import com.example.campbnb.models.ReservationModel
+import com.example.campbnb.ui.components.anonymousProfileLabel
+import com.example.campbnb.ui.components.describeReservationStatus
 import com.example.campbnb.models.reservationCsvBytesOf
 import com.example.campbnb.models.reservationCsvFileName
+import com.example.campbnb.ui.components.dateWordsOf
+import com.example.campbnb.ui.components.dateWordsOfIsoText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
@@ -63,6 +67,10 @@ fun ReservationScreen(
     selectedFilter: ReservationFilter,
     reservations: List<ReservationModel>,
     viewerIsOwner: Boolean = false,
+    // How an entrant reference a card carries is drawn as a person. The loader looks
+    // references up against the saved users; a reader who may not read a raw key keeps
+    // the bare word, which is what this default gives a screen with no loader behind it.
+    entrantNameOf: (String) -> String = anonymousProfileLabel,
     onRejectReservation: (ReservationModel) -> Unit = {},
     onCampsiteSelected: (String) -> Unit,
     onFilterSelected: (ReservationFilter) -> Unit,
@@ -127,6 +135,7 @@ fun ReservationScreen(
             reservations = reservations,
             filter = selectedFilter,
             viewerIsOwner = viewerIsOwner,
+            entrantNameOf = entrantNameOf,
             onRejectReservation = onRejectReservation,
             campsitesById = campsites.groupBy { campsite -> campsite.id },
             csvPreferences = csvPreferences,
@@ -295,6 +304,7 @@ private fun ReservationList(
     reservations: List<ReservationModel>,
     filter: ReservationFilter,
     viewerIsOwner: Boolean = false,
+    entrantNameOf: (String) -> String = anonymousProfileLabel,
     onRejectReservation: (ReservationModel) -> Unit = {},
     campsitesById: Map<String, List<Campsite>> = emptyMap(),
     csvPreferences: NotificationPreferencesService = NoNotificationPreferencesService(),
@@ -368,11 +378,17 @@ private fun ReservationList(
                 csvAllowed = csvAllowed,
                 fileDownloadWriter = fileDownloadWriter,
                 showRejectButton = viewerIsOwner && filter == ReservationFilter.PENDING,
-                onRejectReservation = onRejectReservation
+                onRejectReservation = onRejectReservation,
+                entrantNameOf = entrantNameOf,
+                currentUserId = currentUserId
             )
         }
     }
 }
+
+// The wall-clock date a reservation was booked on, in the app's own date words — the
+// stored epoch millis are a database value, not something a reader is shown.
+private fun describeBookingDate(createdAt: Long): String = dateWordsOf(createdAt)
 
 @Composable
 private fun ReservationCard(
@@ -382,6 +398,8 @@ private fun ReservationCard(
     fileDownloadWriter: FileDownloadWriter = NoFileDownloadWriter(),
     showRejectButton: Boolean = false,
     onRejectReservation: (ReservationModel) -> Unit = {},
+    entrantNameOf: (String) -> String = anonymousProfileLabel,
+    currentUserId: String = "",
 ) {
     val context = LocalContext.current
     var showRejectConfirmation by remember(reservation.lotteryEntryId) {
@@ -405,11 +423,16 @@ private fun ReservationCard(
                 fontWeight = FontWeight.SemiBold
             )
 
-            Text(
-                text = "Entrant ID: ${reservation.entrantId}",
-                fontSize = 11.sp,
-                color = Color.DarkGray
-            )
+            // The card names WHO booked the stay, so an owner reading a pending
+            // reservation knows whose stay it is. The reader's own stays are not
+            // named: they already know who booked them.
+            if (reservation.entrantId != currentUserId) {
+                Text(
+                    text = "Booked by ${entrantNameOf(reservation.entrantId)}",
+                    fontSize = 11.sp,
+                    color = Color.DarkGray
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -433,31 +456,25 @@ private fun ReservationCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "From: ${reservation.startDate}",
+                    text = "From: ${dateWordsOfIsoText(reservation.startDate)}",
                     fontSize = 11.sp
                 )
 
                 Text(
-                    text = "Status: ${reservation.status}",
+                    text = "Status: ${describeReservationStatus(reservation.status)}",
                     fontSize = 11.sp
                 )
             }
 
             Text(
-                text = "Until: ${reservation.endDate}",
+                text = "Until: ${dateWordsOfIsoText(reservation.endDate)}",
                 fontSize = 11.sp
             )
 
             Spacer(Modifier.height(3.dp))
 
-            // The lottery entry ID identifies the reservation's originating entry.
             Text(
-                text = "Reservation ID: ${reservation.lotteryEntryId}",
-                fontSize = 10.sp
-            )
-
-            Text(
-                text = "Booking Date: ${reservation.createdAt}",
+                text = "Booked on ${describeBookingDate(reservation.createdAt)}",
                 fontSize = 10.sp
             )
 

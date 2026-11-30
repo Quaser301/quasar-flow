@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +41,8 @@ import com.example.campbnb.ui.theme.*
 import java.util.Locale
 import kotlin.math.roundToInt
 import com.example.campbnb.models.RemovalReason
+import com.example.campbnb.models.PolicyReason
+import com.example.campbnb.models.policyReasonLabel
 import com.example.campbnb.ui.admin.ConfirmRemovalDialog
 import com.example.campbnb.ui.admin.AdminImageRemoval
 import com.example.campbnb.models.MapPin
@@ -55,7 +58,11 @@ data class CampsiteDetails(
     val name: String,
     val rating: Double = 0.0,
     val reviewCount: Int = 0,
+    // The listing's advertised tags and its amenities are DIFFERENT parts of the record and
+    // are drawn as two sections: a person reading the page can tell what the site claims
+    // from what it offers, and an admin can take either out.
     val tags: List<String> = emptyList(),
+    val amenities: List<String> = emptyList(),
     val capacityGuests: Int = 0,
     val location: String = "",
     val description: String = "",
@@ -69,6 +76,7 @@ fun placeholderDetails(id: String) = CampsiteDetails(
     rating = 5.0,
     reviewCount = 0,
     tags = listOf("Fire pit", "Lakeside", "Parking", "Pet friendly", "Washrooms"),
+    amenities = listOf("Fire pit", "Washrooms"),
     capacityGuests = 6,
     location = "123 Nowhereville",
     description = "Lorem ipsum dansum wopan gangnam style hello my name is its actually " +
@@ -79,14 +87,15 @@ fun placeholderDetails(id: String) = CampsiteDetails(
 private val CardTint = Color(0xFFF2F7EE)
 private val BodyGrey = Color(0xFF4A4A4A)
 
-/** How many tags the page shows before "View all". */
-private const val TAGS_SHOWN = 3
+/** How many words a chip section shows before its "View all" button opens the rest. */
+private const val SECTION_WORDS_SHOWN = 3
 
 /**
  * Details page for one campsite, opened from an image in Explore or Search.
  *
  * The layout is the same for every role: a green header with the campsite's name, its rating,
- * capacity and location cards, the tags and the description. Campers also get a card with the
+ * capacity and location cards, the listing's tags and its amenities as two separate chip
+ * sections, and the description. Campers also get a card with the
  * rating and review boxes and the lottery status (the content passed in as [entrantContent]).
  *
  * The role's action sits in its own strip under the scrolling content, so nothing can slide
@@ -95,7 +104,8 @@ private const val TAGS_SHOWN = 3
  *    when the campsite has an active lottery ([lotteryButtonEnabled]).
  *  - Owner: no action strip.
  *  - Admin: a red "Delete Site" button, which asks for confirmation and then for the app-policy
- *    reason (US 03.01.01).
+ *    reason (US 03.01.01), and a "Delete Attribute" bar that opens a menu of the listing's
+ *    tags and amenities; choosing one deletes that one and asks for the policy it broke.
  *
  * The role's bottom bar stays visible, with Explore highlighted.
  *
@@ -107,6 +117,9 @@ private const val TAGS_SHOWN = 3
  * @param onEnterLottery Called when a camper chooses the lottery action from their menu.
  * @param onDeleteSite Called with the app-policy reason the admin picked for the deletion,
  *     after they confirm deleting the site (US 03.01.01).
+ * @param onRemoveAttribute Called with one of the listing's own tags or amenities and the
+ *     app-policy reason the admin picked for taking it out, after they confirm removing it.
+ *     The listing keeps the rest of itself.
  * @param onRemoveImage Called with the app-policy reason the admin picked for removing the
  *     campsite's picture (US 03.03.01). The admin opens it by tapping the picture, which shows
  *     the image settings with a red "Remove image" button and a confirmation pop-up.
@@ -127,14 +140,22 @@ fun CampsiteDetailsScreen(
     lotteryButtonEnabled: Boolean = true,
     lotteryButtonIsLeave: Boolean = false,
     onDeleteSite: (RemovalReason?) -> Unit = {},
+    // Asked with the attribute and the app policy it broke, when an admin removes one tag
+    // or amenity of a listing rather than the whole listing.
+    onRemoveAttribute: (String, PolicyReason) -> Unit = { _, _ -> },
     onRemoveImage: (RemovalReason?) -> Unit = {},
     onSeeReviews: () -> Unit = {},
     mapPins: List<MapPin> = emptyList(),
     reviewsContent: @Composable (onClose: () -> Unit) -> Unit = {},
-    entrantContent: @Composable () -> Unit = {}
+    entrantContent: @Composable () -> Unit = {},
+    // The attributes an admin may actually take out of the listing: both the tags the
+    // page shows and the amenities it shows, since choosing either one deletes that one.
+    // The app names the removable words rather than the menu guessing from what is drawn.
+    removableAttributes: List<String> = campsite.tags + campsite.amenities
 ) {
     val tabs = remember(role) { tabsFor(role) }
     var showAllTags by remember { mutableStateOf(false) }
+    var showAllAmenities by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var lotteryMenuOpen by remember { mutableStateOf(false) }
     var imageSettingsOpen by remember { mutableStateOf(false) }
@@ -145,7 +166,14 @@ fun CampsiteDetailsScreen(
     // (US 03.01.01): confirming the delete opens the reason picker, and the picker is
     // what calls [onDeleteSite] with the reason.
     var pickReason by remember { mutableStateOf(false) }
-
+    // Removing one attribute of a listing is the same two steps as deleting the whole
+    // listing: the admin picks the tag or amenity from the ones the page shows, then names
+    // the app policy that attribute broke. The attribute is not the admin's judgement left
+    // to the owner to guess at.
+    var removeAttributeMenuOpen by remember { mutableStateOf(false) }
+    var attributePicked by remember { mutableStateOf<String?>(null) }
+    var confirmRemoveAttribute by remember { mutableStateOf(false) }
+    var attributeReasonPicked by remember { mutableStateOf<PolicyReason?>(null) }
     // "See all reviews" swaps the reviews screen in for the details (the reviews screen
     // is handed through reviewsContent, where the app knows it); the system back button
     // closes it too.
@@ -221,7 +249,9 @@ fun CampsiteDetailsScreen(
                             }
                         }
 
-                        TagsSection(campsite.tags, onViewAll = { showAllTags = true })
+                        ChipSection("Tags", campsite.tags, "tags", { showAllTags = true })
+
+                        ChipSection("Amenities", campsite.amenities, "amenities", { showAllAmenities = true })
 
                         AboutSection(campsite.description)
 
@@ -264,13 +294,40 @@ fun CampsiteDetailsScreen(
                                         )
                                     }
                                 }
-                                UserRole.ADMIN -> GradientButton(
-                                    text = "Delete Site",
-                                    onClick = { confirmDelete = true },
-                                    brush = DeleteGradient,
-                                    height = 52.dp,
-                                    modifier = Modifier.testTag("delete_site")
-                                )
+                                UserRole.ADMIN -> Column {
+                                    GradientButton(
+                                        text = "Delete Site",
+                                        onClick = { confirmDelete = true },
+                                        brush = DeleteGradient,
+                                        height = 52.dp,
+                                        modifier = Modifier.testTag("delete_site")
+                                    )
+                                    // The menu offers both halves of what the page shows:
+                                    // choosing a tag takes it out of the listing's tags and
+                                    // choosing an amenity takes it out of the listing's
+                                    // amenities. Either is one attribute of the record.
+                                    GradientBarButton(
+                                        text = "Delete Attribute",
+                                        modifier = Modifier.fillMaxWidth().testTag("delete_attribute_menu_bar"),
+                                        onClick = { removeAttributeMenuOpen = true }
+                                    )
+                                    DropdownMenu(
+                                        expanded = removeAttributeMenuOpen,
+                                        onDismissRequest = { removeAttributeMenuOpen = false }
+                                    ) {
+                                        removableAttributes.forEach { attribute ->
+                                            DropdownMenuItem(
+                                                text = { Text(attribute) },
+                                                modifier = Modifier.testTag("delete_attribute_choice"),
+                                                onClick = {
+                                                    removeAttributeMenuOpen = false
+                                                    attributePicked = attribute
+                                                    confirmRemoveAttribute = true
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                                 UserRole.OWNER -> Unit
                             }
                         }
@@ -290,16 +347,11 @@ fun CampsiteDetailsScreen(
     }
 
     if (showAllTags) {
-        AlertDialog(
-            onDismissRequest = { showAllTags = false },
-            title = { Text("Tags") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    campsite.tags.forEach { TagChip(it) }
-                }
-            },
-            confirmButton = { TextButton(modifier = Modifier.testTag("tags_close"), onClick = { showAllTags = false }) { Text("Close") } }
-        )
+        ViewAllWordsDialog("Tags", campsite.tags, "tags_close") { showAllTags = false }
+    }
+
+    if (showAllAmenities) {
+        ViewAllWordsDialog("Amenities", campsite.amenities, "amenities_close") { showAllAmenities = false }
     }
 
     if (confirmDelete) {
@@ -330,6 +382,75 @@ fun CampsiteDetailsScreen(
                 onDeleteSite(reason)
             },
             onDismiss = { pickReason = false }
+        )
+    }
+
+    // Second step of removing one attribute: the admin names the app policy the attribute
+    // broke, in the app's own words, and the chosen reason is drawn in the admin's own
+    // colour so the pick is visible on the page (the same touch the notification log makes
+    // admin copy).
+    if (confirmRemoveAttribute) {
+        AlertDialog(
+            onDismissRequest = { confirmRemoveAttribute = false },
+            title = { Text("Delete this attribute?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "The attribute ${attributePicked} will be removed from ${campsite.name} and its owner will be told which policy this broke. This cannot be undone."
+                    )
+                    Text("Reason (required)", fontSize = 14.sp)
+                    PolicyReason.values().forEach { reason ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { attributeReasonPicked = reason },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = attributeReasonPicked == reason,
+                                onClick = { attributeReasonPicked = reason }
+                            )
+                            Text(
+                                policyReasonLabel(reason),
+                                color =
+                                    if (attributeReasonPicked == reason) {
+                                        AdminInteractionColor
+                                    } else {
+                                        BodyGrey
+                                    }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = attributeReasonPicked != null,
+                    onClick = {
+                        val attribute = attributePicked!!
+                        val reason = attributeReasonPicked!!
+                        confirmRemoveAttribute = false
+                        attributePicked = null
+                        attributeReasonPicked = null
+                        onRemoveAttribute(attribute, reason)
+                    },
+                    modifier = Modifier.testTag("confirm_delete_attribute")
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    modifier = Modifier.testTag("admin_delete_attribute_cancel"),
+                    onClick = {
+                        confirmRemoveAttribute = false
+                        attributePicked = null
+                        attributeReasonPicked = null
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 }
@@ -446,41 +567,63 @@ private fun SectionTitle(text: String) {
     Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 }
 
-/** The first few tags as chips, with the eye button that opens the full list. */
+/**
+ * One chip section of the page: its heading, the first few words as chips, and the eye
+ * button that opens the full list. The listing's tags and its amenities are SEPARATE
+ * sections so a person reading the page can tell what the site claims from what it
+ * offers, and an admin can take either one out.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagsSection(tags: List<String>, onViewAll: () -> Unit) {
+private fun ChipSection(headingWords: String, words: List<String>, tagStem: String, onViewAll: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("Tags")
+            SectionTitle(headingWords)
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))
                     .background(EyePink)
-                    .testTag("see_tags")
+                    .testTag("see_$tagStem")
                     .clickable(onClick = onViewAll)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 EyeGlyph(Modifier.size(16.dp), color = Color(0xFF7A2E2E))
-                Text("View all tags", fontSize = 11.sp, color = Color(0xFF7A2E2E))
+                Text("View all ${headingWords.lowercase()}", fontSize = 11.sp, color = Color(0xFF7A2E2E))
             }
         }
-        if (tags.isEmpty()) {
-            Text("No tags yet", fontSize = 13.sp, color = Color.Gray)
+        if (words.isEmpty()) {
+            Text("No ${headingWords.lowercase()} yet", fontSize = 13.sp, color = Color.Gray)
         } else {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                for (tag in tags.take(TAGS_SHOWN)) {
-                    TagChip(tag)
+                for (word in words.take(SECTION_WORDS_SHOWN)) {
+                    TagChip(word)
                 }
             }
         }
     }
+}
+
+/** The full list a chip section's eye button opens, for either section. */
+@Composable
+private fun ViewAllWordsDialog(headingWords: String, words: List<String>, closeTag: String, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(headingWords) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                words.forEach { TagChip(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(modifier = Modifier.testTag(closeTag), onClick = onClose) { Text("Close") }
+        }
+    )
 }
 
 /** The description text under its heading. */

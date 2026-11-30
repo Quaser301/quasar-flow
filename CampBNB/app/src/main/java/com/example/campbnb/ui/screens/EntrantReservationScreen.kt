@@ -565,10 +565,10 @@ private fun Campsite?.displayName(): String =
 
 private fun guestsText(guests: Int): String = if (guests == 1) "1 guest" else "$guests guests"
 
-@RequiresApi(Build.VERSION_CODES.O)
-private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
-@RequiresApi(Build.VERSION_CODES.O)
-private val longDate = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+// The locale is PINNED, like the one date-words family and models.DateUtils: the app is
+// a demo and nothing here is asked to read another device's month names.
+private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+private val longDate = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
 /** "Jul 1 – Jul 3, 2026" from two yyyy-MM-dd dates; falls back to the raw text. */
 @RequiresApi(Build.VERSION_CODES.O)

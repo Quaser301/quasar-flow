@@ -40,6 +40,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.campbnb.data.NoNotificationPreferencesService
+import com.example.campbnb.data.NotificationPreferencesService
+import com.example.campbnb.data.AppSettingsService
+import com.example.campbnb.data.NoAppSettingsService
+import com.example.campbnb.ui.settings.AppPolicyDialog
+import com.example.campbnb.ui.settings.EntrantSettingsItems
+import com.example.campbnb.ui.settings.OwnerSettingsItems
+import com.example.campbnb.ui.settings.SettingsDropdown
+import com.example.campbnb.ui.settings.SettingsGroupId
+import com.example.campbnb.ui.settings.ViewSwitchMenu
+import com.example.campbnb.viewModels.AppViewSettingController
+import com.example.campbnb.viewModels.EntrantSettingsController
+import com.example.campbnb.viewModels.OwnerSettingsController
+import com.example.campbnb.viewModels.SettingsDisplayController
+import com.example.campbnb.ui.components.GradientBarButton
 import com.example.campbnb.data.ImageRepository
 import com.example.campbnb.ui.components.UserRole
 import com.example.campbnb.ui.shared.StoredImage
@@ -64,11 +79,17 @@ private const val DELETE_PHRASE = "DELETE"
  * @param initialEmail Current email stored for the user.
  * @param initialPhone Current phone number stored for the user.
  * @param onSave Called with the validated name, email and phone when "Save changes" is tapped.
- * @param onOpenSettings Opens Settings (where the app policy lives).
  * @param onManageCampsites Owner only: opens the owner's campsite list.
  * @param onDeleteProfile Called once the user has typed the confirmation phrase and confirmed.
  * @param isSaving True while a save is in flight; taps are ignored and the button shows "Saving…".
  * @param isDeleting True while a delete is in flight; the dialog's confirm button is locked.
+ * @param entrantSettings The signed-in camper's own setting values (camper only).
+ * @param ownerSettings The signed-in owner's own setting values (owner only).
+ * @param notificationPreferences The storage that keeps the chosen notification settings.
+ * @param userIdForSettings The user the chosen settings are saved under.
+ * @param viewSettings The app view switch, drawn here for an admin: the settings are all
+ *     read from one place, so the switch is not left behind on a second screen.
+ * @param appSettings The storage that keeps the chosen view between app lifetimes.
  * @param profileImage The user's profile image as stored text; empty if there is none. Shown
  * in the round avatar, over the initials.
  * @param onImageChanged Called with the new picture as stored text after the user adds or
@@ -83,14 +104,23 @@ fun ProfileScreen(
     initialEmail: String,
     initialPhone: String,
     onSave: (name: String, email: String, phone: String) -> Unit,
-    onOpenSettings: () -> Unit,
     onManageCampsites: () -> Unit,
     onDeleteProfile: () -> Unit,
     isSaving: Boolean = false,
     isDeleting: Boolean = false,
+    entrantSettings: EntrantSettingsController = EntrantSettingsController(),
+    ownerSettings: OwnerSettingsController = OwnerSettingsController(),
+    notificationPreferences: NotificationPreferencesService = NoNotificationPreferencesService(),
+    userIdForSettings: String = "",
+    viewSettings: AppViewSettingController,
+    appSettings: AppSettingsService = NoAppSettingsService(),
     profileImage: String = "",
     onImageChanged: (String) -> Unit = {}
 ) {
+    // The app view switch keeps its own expansion state, so the Profile view holds a
+    // display controller of its own rather than sharing the Settings screen's.
+    val settingsDisplay = remember { SettingsDisplayController() }
+    var showPolicyDialog by remember { mutableStateOf(false) }
     var name by remember(initialName) { mutableStateOf(initialName) }
     var email by remember(initialEmail) { mutableStateOf(initialEmail) }
     var phone by remember(initialPhone) { mutableStateOf(initialPhone) }
@@ -250,11 +280,45 @@ fun ProfileScreen(
             Text(if (isSaving) "Saving…" else "Save changes")
         }
 
+        // Everything the settings hold is read from this one view: the signed-in user's
+        // own settings, the app view switch (only an admin may switch), and the app policy
+        // every role reads. An admin holds no settings of their own, so what their own
+        // settings section would hold is the switch instead.
+        if (role != UserRole.ADMIN) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "My settings",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            if (role == UserRole.CAMPER) {
+                EntrantSettingsItems(settings = entrantSettings)
+            } else {
+                OwnerSettingsItems(ownerSettings)
+            }
+        } else {
+            Spacer(Modifier.height(16.dp))
+            SettingsDropdown(settingsDisplay, SettingsGroupId.APP_VIEW_SWITCH) {
+                ViewSwitchMenu(settingsDisplay, viewSettings, appSettings, userIdForSettings)
+            }
+        }
+
         Spacer(Modifier.height(16.dp))
         if (role == UserRole.OWNER) {
             ProfileRow("Manage my campsites", onManageCampsites)
         }
-        ProfileRow("Settings and app policy", onOpenSettings)
+
+        Spacer(Modifier.height(16.dp))
+        GradientBarButton(
+            text = "App Policy",
+            onClick = { showPolicyDialog = true },
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (showPolicyDialog) {
+            AppPolicyDialog(onDismiss = { showPolicyDialog = false })
+        }
 
         Spacer(Modifier.height(24.dp))
         TextButton(

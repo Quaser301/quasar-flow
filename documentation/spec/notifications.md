@@ -60,27 +60,44 @@ object NotificationRoutes {
 ```
 
 `routeFor` is a `when` on `n.type` — PURE, fully unit-reachable (build a `Notification`
-with `models.md` rules; the route depends ONLY on `type` plus one id field):
+with `models.md` rules; the route depends ONLY on `type`, `audience` plus one id field):
 
-- WIN or INVITE → `"booking/<n.lotteryId>"` when `lotteryId` is NOT blank;
-  otherwise `"notifications"`.
-- LOSE, OWNER_NOTICE, CONFIRMATION, CANCELLATION, REJECTION → `"reservations"`
-  (no id needed).
-- MESSAGE → `"chat/<n.reservationId>"` when `reservationId` is NOT blank;
-  otherwise `"messages"`.
+- WIN → `"bookings/lottery"` (the lottery section of the entrant's stays view).
+- INVITE → `"booking/<n.lotteryId>"` when `lotteryId` is NOT blank; otherwise
+  `"notifications"`.
+- CONFIRMATION → by `n.audience`: OWNER `"reservations/pending"`, ENTRANT
+  `"bookings/active"`, GENERAL `"notifications"`.
+- LOSE → `"bookings/lottery"`. OWNER_NOTICE → `"notifications"`.
+- CANCELLATION → by `n.audience`: OWNER `"reservations/cancelled"`, ENTRANT
+  `"bookings/past"`, GENERAL `"notifications"`.
+- REJECTION → `"bookings/past"`.
+- MESSAGE → `"chat/<n.reservationId>"` when `reservationId` is NOT blank; otherwise
+  `"messages"`.
+
+The audience split is the two ends of one stay: an owner reads their own stays as the
+reservations view (pending, cancelled), an entrant reads the same stay as their stays
+view (active, past), and a notice addressed to nobody in particular only ever opens the
+notices view (`models.md` owns the `audience` field and its default).
 
 `screenFor` is the SAME decision against the SAME fields, as the typed `Screen`
 route instead of the text (a `when` with the identical arms): the in-app
 destination a tapped notice opens — `Screen.BookingEntry(<lotteryId>)`,
-`Screen.NotifReservations`, `Screen.ChatReservationEntry(<reservationId>)`,
-falling back to `Screen.Notifications` / `Screen.Messages`. Every in-app notice
-tap navigates by this (the notices tab hands it to its caller's typed callback,
-`app.md`), so the compiler — not the runtime — checks every notice's destination
-against the sealed screen vocabulary.
+`Screen.Reservations(initialFilter = PENDING | CANCELLED)`,
+`Screen.Bookings(initialTab = LOTTERY | ACTIVE | PAST)`,
+`Screen.ChatReservationEntry(<reservationId>)`, falling back to
+`Screen.Notifications` / `Screen.Messages`. A notice that names a whole view names
+the view ITSELF, with the section it belongs to as that view's opening parameter:
+there is no separate bridge frame for it, so the tap is one move on the navigation
+the tap belongs to and the back press that undoes it is one press. Every in-app
+notice tap navigates by this (the notices tab hands it to its caller's typed
+callback, `app.md`), so the compiler — not the runtime — checks every notice's
+destination against the sealed screen vocabulary.
 
 `screenFromIntentText` is the inverse of `routeFor`: it reads one of those texts
-back as the screen to open (`"reservations"` → `Screen.NotifReservations`,
-`"booking/x"` → `Screen.BookingEntry("x")`, `"chat/x"` → `Screen.ChatReservationEntry("x")`,
+back as the screen to open (`"reservations"` and the two sectioned texts →
+`Screen.Reservations` with that opening filter, the three `"bookings/<section>"`
+texts → `Screen.Bookings` with that opening tab, `"booking/x"` →
+`Screen.BookingEntry("x")`, `"chat/x"` → `Screen.ChatReservationEntry("x")`,
 and the two name-only texts → their screens), or null when the text names no known
 route — nothing is opened for such text. The texts are ONLY the format of the
 Android Intent extra that crosses the OS boundary: `SystemNotifier` writes
@@ -114,7 +131,8 @@ NOT a JVM unit target; its contract:
 
 ```kotlin
 class NotificationWatcher(private val controller: NotificationController,
-                          private val notifier: SystemNotifier)
+                          private val notifier: SystemNotifier,
+                          private val csvDelivery: ConfirmationCsvDelivery? = null)
 fun start(userId: String)   // no callbacks; side effects only
 fun stop()                  // safe when nothing is active
 ```
@@ -125,17 +143,57 @@ Rules, in order inside `start`:
 3. `controller.listen(userId, onUpdate, onError)` — the returned stop function is kept.
 4. FIRST `onUpdate` snapshot is a BASELINE: it sets nothing visible (old records do not
    get banners). Second and later snapshots: for each record in `update.added` with
-   `status == UNREAD` AND `pushAllowed == true`, `notifier.show(record)`.
+   `status == UNREAD`, the record is TOLD, not always by a banner:
+   - a CONFIRMATION or CANCELLATION whose `csvDelivery.wantsCsv(userId)` is true (and a
+     non-null `csvDelivery`) goes to `csvDelivery.deliver(record, userId)`. If that answers
+     it could NOT write the file, the banner is attempted instead — but only when
+     `pushAllowed` — so a user who chose CSV is still told when the file cannot be written.
+   - every other record, and a CSV-chosen record that fell back, is told by
+     `notifier.show(record)` when `pushAllowed == true`.
+   So `pushAllowed` gates the BANNER, and the CSV choice gates only whether a CSV replaces
+   that banner.
 5. `onError` only writes a warning log (`Log.w` at tag `NotificationWatcher`, message
-   `Notification listener failed`) — banners never fail.
+   `Notification listener failed`) — telling never fails.
 
-This is a Level-1 design: banners only while the app process lives.
+This is a Level-1 design: banners and auto-downloads only while the app process lives.
 
 Unit reach: `SystemNotifier` is a plain class (not fakeable) and constructing it needs
 an Android `Context`, which JVM tests do not have — `NotificationWatcher` behavior is
 NOT JVM-unit-testable; its baseline rule is an integration contract. Drive the record
 half of this chain at `NotificationController` over a `NotificationRepository` fake
-(`controller.md` "Standing controllers up") instead.
+(`controller.md` "Standing controllers up") instead, and the file half at
+`ConfirmationCsvDelivery` below, which IS on the JVM surface.
+
+## ConfirmationCsvDelivery (class) — one record becomes one downloaded file
+
+```kotlin
+class ConfirmationCsvDelivery(private val preferences: NotificationPreferencesService,
+                              private val reservations: ReservationRepository,
+                              private val campsites: CampsiteRepository,
+                              private val writer: FileDownloadWriter,
+                              private val onSaved: (fileName: String, cancelled: Boolean) -> Unit = { _, _ -> })
+fun wantsCsv(userId: String): Boolean   // NotificationSettings.CSV in preferences.notificationSettingsFor(userId)
+fun deliver(notification: Notification, userId: String, onResult: (Boolean) -> Unit)
+```
+
+- `wantsCsv` reads the user's Confirmation Settings (models.md, `NotificationSettings.CSV`);
+  it is the ONLY gate the class states, and it is the same preference the banner path gates on.
+- `deliver` is the whole file half, and every part of it is JVM-reachable over repository fakes:
+  blank `notification.reservationId` → `onResult(false)` and NOTHING is looked up. Otherwise
+  the record is read through `reservations.getByLotteryEntry(reservationId)`: no record, or a
+  record whose `entrantId` is not this user → `onResult(false)` — an owner is told of the same
+  event by their own notice, only the ENTRANT gets the file. A match reads the campsite
+  through `campsites.getById`, and a failed campsite lookup still writes, with the raw
+  `campsiteId` as the location (models.md's rule for no campsite).
+- The bytes and the name come from models.md's CSV half: a CANCELLATION record writes
+  `cancellationCsvBytesOf`/`cancellationCsvFileName`, any other record the confirmation pair —
+  one spelling of the rows for both. `writer.downloadFile(fileName, bytes)` decides the answer;
+  `onResult` is that result, and `onSaved(fileName, cancelled)` runs ONLY on a write that
+  worked, so the app can name the file it saved.
+- `MainActivity` constructs this and hands it to `NotificationWatcher`, and its `onSaved`
+  shows a toast naming the file ("Reservation confirmed/cancelled. Saved <name> to your
+  Downloads folder") — the listener may call back off the main thread, so that hop is the
+  caller's, not the class's.
 
 ## SystemNotifier (class) — one record becomes one banner
 
@@ -198,11 +256,19 @@ already maps exactly that pair, and both are already covered by the `"reservatio
 
 ## Standing this package up in tests
 
-- The two PURE members carry the whole JVM-testable surface and take no fakes at all:
+- The PURE members carry the whole JVM-testable surface and take no fakes at all:
   `NotificationChannels.channelFor(type)` on bare enum values, and
-  `NotificationRoutes.routeFor(n)` on `Notification`s built via `models.md` rules —
-  assert exact strings (`"booking/l-7"`, `"chat/r-3"`, and both blank-id arms
-  `"notifications"` / `"messages"`).
+  `NotificationRoutes.routeFor(n)` / `screenFor(n)` / `screenFromIntentText(text)` on
+  `Notification`s built via `models.md` rules — assert exact strings (`"booking/l-7"`,
+  `"chat/r-3"`, both blank-id arms `"notifications"` / `"messages"`) and the typed
+  screens the same records name, including the audience arms, which are the place a
+  notice's destination goes wrong. The round trip `screenFromIntentText(routeFor(n))`
+  is `screenFor(n)` and is asserted as such.
+- `ConfirmationCsvDelivery` is a class with repository-typed parameters, so it IS on the JVM
+  surface: build it over `NotificationPreferencesService`, `ReservationRepository`,
+  `CampsiteRepository` and `FileDownloadWriter` fakes, and assert the gate (`wantsCsv`), the
+  "not this user's reservation" and failed-lookup refusals, and that a written file answers
+  true and runs `onSaved`.
 - `NotificationPermission.isGranted` / `openSettings`, `createAll`, `SystemNotifier`,
   `NotificationWatcher`, and the Composable all need an Android `Context` — outside the
   JVM unit surface. Their contracts above are for reading and for integration tests.

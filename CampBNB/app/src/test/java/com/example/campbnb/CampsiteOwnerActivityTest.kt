@@ -270,15 +270,29 @@ class CampsiteOwnerTest {
         assertEquals("Campsite updated successfully", model.statusMessage)
     }
 
-    // TEST 14: A failed owner listing read names the prefix and the cause.
+    // TEST 14: A failed owner listing read names the prefix and the cause — in the channel the
+    // list screen draws, which is NOT the one an action answers through.
     @Test
     fun loadOwnerCampsites_failure_names_the_prefix_and_cause() {
         repo.failNextByOwner = true
 
         controller.loadOwnerCampsites("owner1")
 
-        assertEquals("Could not load your campsites: offline", model.statusMessage)
+        assertEquals("Could not load your campsites: offline", model.listReadFailure)
+        assertEquals("", model.statusMessage)
         assertTrue(model.ownedCampsites.isEmpty())
+    }
+
+    // TEST 15: The reason belongs to the read that failed — the next read that arrives
+    // clears it, so the words on the list screen never go stale.
+    @Test
+    fun a_read_that_arrives_clears_the_reason_an_earlier_read_gave() {
+        repo.failNextByOwner = true
+        controller.loadOwnerCampsites("owner1")
+        assertEquals("Could not load your campsites: offline", model.listReadFailure)
+
+        controller.loadOwnerCampsites("owner1")
+        assertEquals("", model.listReadFailure)
     }
 
     // Fake repository - no Firebase connection

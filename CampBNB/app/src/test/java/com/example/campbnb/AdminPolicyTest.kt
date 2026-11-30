@@ -4,6 +4,7 @@ import com.example.campbnb.controller.AdminController
 import com.example.campbnb.controller.NotificationController
 import com.example.campbnb.controller.UserController
 import com.example.campbnb.data.CampsiteRepository
+import com.example.campbnb.data.CampsiteRemovalRepository
 import com.example.campbnb.data.LotteryRepository
 import com.example.campbnb.data.NotificationCommand
 import com.example.campbnb.data.NotificationRepository
@@ -86,14 +87,15 @@ class AdminPolicyTest {
         listings = FakeListingStore()
         notices = NoticeStore()
         // The policy actions below act only through the listing store and the notice
-        // store; the user and lottery services belong to the deletions half of the
-        // controller and are left empty here.
+        // store; the user, lottery and removal boundaries belong to the deletions half of
+        // the controller and are left empty here.
         adminController = AdminController(
             UserController(UserModel(), UserRepository()),
             UserRepository(),
             listings,
             LotteryRepository(),
-            NotificationController(notices)
+            NotificationController(notices),
+            CampsiteRemovalRepository()
         )
     }
 
@@ -142,10 +144,10 @@ class AdminPolicyTest {
     }
 
     @Test
-    fun removedTag_leavesTheRestOfTheListingUnderTheSameRecord() {
+    fun removedAttribute_leavesTheRestOfTheListingUnderTheSameRecord() {
         val campsite = listedByOther()
         var done = false
-        adminController.removeTag(
+        adminController.removeAttribute(
             campsite,
             "quiet",
             PolicyReason.DUPLICATE_LISTING,
@@ -167,11 +169,45 @@ class AdminPolicyTest {
         Assert.assertTrue(notice.message.contains(policyReasonText(PolicyReason.DUPLICATE_LISTING)))
     }
 
+    // Choosing an amenity deletes the amenity, not a tag: the listing's tags stay as they
+    // were and only the amenity half loses the chosen word (the same notice copy).
     @Test
-    fun tagNotOnTheListing_isRefusedWithoutWritingOrTelling() {
+    fun removedAmenity_leavesTheTagsUntouched() {
+        val campsite = Campsite(
+            ownerId = "owner1",
+            campName = "Pine Hollow",
+            campLoc = "somewhere",
+            tags = listOf("lakeview"),
+            campAmenities = listOf("fire pit", "washrooms")
+        )
+        var done = false
+        adminController.removeAttribute(
+            campsite,
+            "fire pit",
+            PolicyReason.DUPLICATE_LISTING,
+            "admin9"
+        ) { ok ->
+            done = ok
+        }
+
+        Assert.assertTrue(done)
+        Assert.assertEquals(1, listings.savedListings.size)
+
+        val kept = listings.savedListings[campsite.id]!!
+        Assert.assertEquals(campsite.id, kept.id)
+        Assert.assertEquals(listOf("lakeview"), kept.tags)
+        Assert.assertEquals(listOf("washrooms"), kept.campAmenities)
+
+        val notice = notices.saved.values.first()
+        Assert.assertTrue(notice.message.contains("fire pit"))
+        Assert.assertTrue(notice.message.contains(policyReasonText(PolicyReason.DUPLICATE_LISTING)))
+    }
+
+    @Test
+    fun attributeNotOnTheListing_isRefusedWithoutWritingOrTelling() {
         val campsite = listedByOther()
         var done = false
-        adminController.removeTag(campsite, "fireside", PolicyReason.NOT_ALLOWED, "admin9") { ok ->
+        adminController.removeAttribute(campsite, "fireside", PolicyReason.NOT_ALLOWED, "admin9") { ok ->
             done = ok
         }
 
@@ -181,7 +217,7 @@ class AdminPolicyTest {
     }
 
     @Test
-    fun blankTagOnAnUntaggedListing_isRefused() {
+    fun blankAttributeOnAnUnlistedAttribute_isRefused() {
         val untagged = Campsite(
             ownerId = "owner1",
             campName = "Bare Rock",
@@ -189,7 +225,7 @@ class AdminPolicyTest {
             tags = emptyList()
         )
         var done = false
-        adminController.removeTag(untagged, "", PolicyReason.INCOMPLETE_LISTING, "admin9") { ok ->
+        adminController.removeAttribute(untagged, "", PolicyReason.INCOMPLETE_LISTING, "admin9") { ok ->
             done = ok
         }
 
@@ -199,9 +235,9 @@ class AdminPolicyTest {
     }
 
     @Test
-    fun blankTagOnATaggedListing_isTheSameRefusal() {
+    fun blankAttributeOnAListedAttribute_isTheSameRefusal() {
         var done = false
-        adminController.removeTag(listedByOther(), "", PolicyReason.NOT_ALLOWED, "admin9") { ok ->
+        adminController.removeAttribute(listedByOther(), "", PolicyReason.NOT_ALLOWED, "admin9") { ok ->
             done = ok
         }
 
@@ -211,7 +247,7 @@ class AdminPolicyTest {
     }
 
     // The notice copy is stated exactly, not just named after: the whole listing and
-    // one tag each have their own title and body.
+    // one attribute each have their own title and body.
     @Test
     fun removal_notice_uses_the_exact_whole_listing_copy() {
         val reason = PolicyReason.OUTDATED_LISTING
@@ -227,14 +263,14 @@ class AdminPolicyTest {
     }
 
     @Test
-    fun tag_removal_notice_names_the_tag_and_the_place() {
+    fun attribute_removal_notice_names_the_attribute_and_the_place() {
         val reason = PolicyReason.DUPLICATE_LISTING
-        adminController.removeTag(listedByOther(), "quiet", reason, "admin9") {}
+        adminController.removeAttribute(listedByOther(), "quiet", reason, "admin9") {}
 
         val notice = notices.saved.values.single()
-        Assert.assertEquals("A tag was removed from your campsite", notice.title)
+        Assert.assertEquals("An attribute was removed from your campsite", notice.title)
         Assert.assertEquals(
-            "The tag quiet was removed from your campsite Pine Hollow because " +
+            "The attribute quiet was removed from your campsite Pine Hollow because " +
                     policyReasonText(reason) + ".",
             notice.message
         )

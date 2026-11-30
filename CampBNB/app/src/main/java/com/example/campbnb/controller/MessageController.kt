@@ -53,16 +53,18 @@ class MessageController(
                     else -> {
                         onDone(
                             Result.failure(
-                                Exception("You are not part of this reservation")
+                                IllegalArgumentException("Sender is not part of this reservation")
                             )
                         )
                         return@getByLotteryEntry
                     }
                 }
                 if (recipientId.isBlank()) {
+                    // The sender IS one of the two, but the record names no one on the
+                    // other side, so there is nobody to address.
                     onDone(
                         Result.failure(
-                            IllegalArgumentException("Sender is not part of this reservation")
+                            IllegalArgumentException("The other person in this chat is unknown")
                         )
                     )
                     return@getByLotteryEntry

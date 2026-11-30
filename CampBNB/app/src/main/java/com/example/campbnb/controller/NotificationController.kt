@@ -48,6 +48,9 @@ class NotificationController(
     private val repo: NotificationRepository,
     private val optOutChecker: OptOutChecker = OptOutChecker.AllowAll
 ) {
+    // The words a notice uses for a place it was not given a name for. Spelled once
+    // here: every notice this class writes names the place the same way.
+    private val unnamedPlaceWords = "the campsite"
     /**
      * Stores one record for every user [intent] is about.
      *
@@ -94,12 +97,15 @@ class NotificationController(
      *
      * @param onDone called once with success or the failure; defaults to ignoring it, so a
      * failed notice never fails the action that caused it
+     * @param actorId the user who caused the notice, so a viewer listing the notices they
+     * caused finds it; an empty one means the app itself created it
      */
     fun sendNotice(
         recipientId: String,
         title: String,
         message: String,
-        onDone: (Result<Unit>) -> Unit = {}
+        onDone: (Result<Unit>) -> Unit = {},
+        actorId: String = "",
     ) {
         if (recipientId.isBlank()) {
             onDone(Result.failure(IllegalArgumentException("recipientId is required")))
@@ -108,6 +114,7 @@ class NotificationController(
         optOutChecker.filterAllowed(listOf(recipientId)) { allowed ->
             val notification = Notification(
                 recipientId = recipientId,
+                senderId = actorId,
                 type = NotificationType.OWNER_NOTICE,
                 title = title,
                 message = message,
@@ -204,7 +211,7 @@ class NotificationController(
         // A policy action over a listing is heard by the listing's own creator, who is the
         // party affected; the admin who acted is the cause and never hears it (US 02.10.02).
         is NotificationIntent.CampsitePolicyRemoved -> listOf(intent.campsite.ownerId)
-        is NotificationIntent.CampsiteTagRemoved -> listOf(intent.campsite.ownerId)
+        is NotificationIntent.CampsiteAttributeRemoved -> listOf(intent.campsite.ownerId)
     }.filter { it.isNotBlank() }.distinct()
 
     private fun recordFor(
@@ -240,8 +247,8 @@ class NotificationController(
             policyNotice(intent.campsite, "", intent.reason, intent.actorUserId, recipientId,
                 pushAllowed)
 
-        is NotificationIntent.CampsiteTagRemoved ->
-            policyNotice(intent.campsite, intent.tag, intent.reason, intent.actorUserId,
+        is NotificationIntent.CampsiteAttributeRemoved ->
+            policyNotice(intent.campsite, intent.attribute, intent.reason, intent.actorUserId,
                 recipientId, pushAllowed)
     }
 
@@ -305,31 +312,32 @@ class NotificationController(
     /**
      * The notice the creator of a listing hears after an app policy action.
      *
-     * With no tag named, the whole listing was removed; with one, only that tag was. Either
-     * way the notice says why in the app's own words (policyReasonText), and it names the
-     * campsite so it can be opened back at the listing. The cause is the admin who acted,
-     * so the notice appears in that admin's sent list (US 02.10.02).
+     * With no attribute named, the whole listing was removed; with one, only that attribute
+     * was — a tag or an amenity. Either way the notice says why in the app's own words
+     * (policyReasonText), and it names the campsite so it can be opened back at the
+     * listing. The cause is the admin who acted, so the notice appears in that admin's
+     * sent list (US 02.10.02).
      */
     private fun policyNotice(
         campsite: Campsite,
-        removedTag: String,
+        removedAttribute: String,
         reason: PolicyReason,
         actorUserId: String,
         recipientId: String,
         pushAllowed: Boolean
     ): Notification {
-        val place = campsite.campName.ifBlank { "the campsite" }
+        val place = campsite.campName.ifBlank { unnamedPlaceWords }
         val title =
-            if (removedTag.isBlank()) {
+            if (removedAttribute.isBlank()) {
                 "Your campsite was removed"
             } else {
-                "A tag was removed from your campsite"
+                "An attribute was removed from your campsite"
             }
         val body =
-            if (removedTag.isBlank()) {
+            if (removedAttribute.isBlank()) {
                 "Your campsite $place was removed from the app because ${policyReasonText(reason)}."
             } else {
-                "The tag $removedTag was removed from your campsite $place because " +
+                "The attribute $removedAttribute was removed from your campsite $place because " +
                     "${policyReasonText(reason)}."
             }
 
@@ -350,7 +358,7 @@ class NotificationController(
         recipientId: String,
         pushAllowed: Boolean
     ): Notification {
-        val place = campsiteName.ifBlank { "the campsite" }
+        val place = campsiteName.ifBlank { unnamedPlaceWords }
         val preview = message.content.take(100)
         val body =
             if (preview.isBlank()) {
@@ -385,7 +393,7 @@ class NotificationController(
         userId: String,
         pushAllowed: Boolean
     ): Notification {
-        val place = campsiteName.ifBlank { "the campsite" }
+        val place = campsiteName.ifBlank { unnamedPlaceWords }
         val (title, body) = when (type) {
             NotificationType.WIN ->
                 "You won the lottery for $place!" to
@@ -426,7 +434,7 @@ class NotificationController(
     ): Notification {
         val places = when (val count = lottery.campsiteIds.size) {
             1 -> "one campsite"
-            0 -> "the campsite"
+            0 -> unnamedPlaceWords
             else -> "$count campsites"
         }
 

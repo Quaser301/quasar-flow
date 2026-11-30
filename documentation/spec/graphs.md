@@ -37,42 +37,55 @@ sealed interface NavGraphNodes {
     @Serializable data object ReservationGraph    : NavGraphNodes
     @Serializable data object CampsiteGraph       : NavGraphNodes
     @Serializable data object LotteryGraph        : NavGraphNodes
-    @Serializable data object DebugGraph          : NavGraphNodes
 }
 ```
 
-Six members. `StartupGraph` and `MiscGraph` are NOT members (see below).
+Five members. `StartupGraph`, `MiscGraph` and `DebugGraph` are NOT members (see below).
 
-The same file also owns the ONE screen→node lookup, `graphNodeFor(screen): Any` — the
-graph node a screen's content is registered under (Explore→`ExploreGraph`, MyCampsites→
-`CampsiteGraph`, Messages/Bookings/Inbox→`CorrespondenceGraph`, Reservations→
-`ReservationGraph`, AdminProfileView/AdminNotificationView→`DebugGraph`, anything else
-— MiscGraph's bare screens — → the screen itself). It lives here rather than in a UI
-file because it is graph knowledge: which node a mount registers each graph under. `HomeScreen`
-calls it to pick its nested start.
+The same file owns the TWO screen→node lookups, both `Any`-typed because a node route and a
+screen are different destinations and a caller passes whichever one it navigates to.
+`graphNodeFor(screen): Any` — the graph node a screen's content is registered under, for
+STARTING on (Explore→`ExploreGraph`, MyCampsites→`CampsiteGraph`, Messages/Bookings/Inbox→
+`CorrespondenceGraph`, Reservations→`ReservationGraph`, anything else — MiscGraph's bare
+screens and the admin's debug views alike — → the screen itself); `HomeScreen` calls it to pick
+its nested start. `graphStartNodeFor(screen): Any` — the node to NAVIGATE to instead of a screen
+that is a graph's OWN start, one entry per declared node route each naming that graph's
+start (`Explore`→`ExploreGraph`, `MyCampsites`→`CampsiteGraph`, `LotteryMonitor`→`LotteryGraph`,
+`Notifications`→`CorrespondenceGraph`, `Reservations`→`ReservationGraph`, anything else → the
+screen itself): navigating to a screen a graph registers pushes that node under it too, and a
+node re-renders its own start, so only a start may be swapped for its node without changing what
+opens — a screen that is any OTHER screen a graph registers (a CorrespondenceGraph tab, for
+example) answers as itself, and so does a screen a graph registers bare. The app root calls it
+from the notice-tap `navToNotif` (app.md). They live here rather than in a UI file because
+which node a mount registers each graph under is graph knowledge. (`DebugGraph` is NOT a
+`NavGraphNodes` member, so the admin's views map to themselves in both — a dropped upstream
+mapping line would not compile.)
 
 ## Every graph: file → entry → node route → start → registered screens
 
 | File | Entry (`NavGraphBuilder.X(…)`) | Node route | `startDestination` | Registers (`composable<Screen.…>`) |
 |---|---|---|---|---|
-| `StartupGraph.kt` | `startupGraph` (lower-case) | `StartupGraph` — a file-local `@Serializable object StartupGraph`, NOT a `NavGraphNodes` member | `Screen.Start` | `Start`, `Login`, `SignUp`, `Role` |
+| `StartupGraph.kt` | `startupGraph` (lower-case) | `StartupGraph` — a top-level `@Serializable object StartupGraph`, NOT a `NavGraphNodes` member | `Screen.Start` | `Start`, `Login`, `SignUp`, `Role` |
 | `ExploreGraph.kt` | `exploreGraph` (lower-case) | `NavGraphNodes.ExploreGraph` | `Screen.Explore` | `Explore`, `Search`, `QrScanner` |
 | `CampsiteGraph.kt` | `campsiteGraph` (lower-case) | `NavGraphNodes.CampsiteGraph` | `Screen.MyCampsites` | `MyCampsites`, `CampsiteRegistration`, `EditCampsite`, `CampsiteDetailsScreen`, `CampsiteMonitor` |
 | `LotteryGraph.kt` | `LotteryGraph` (capital) | `NavGraphNodes.LotteryGraph` | `Screen.LotteryMonitor` | `LotteryMonitor`, `LotteryEdit`, `LotteryDetails`, `LotteryWaitlist` |
-| `NotificationGraph.kt` | `CorrespondenceGraph` (capital) | `NavGraphNodes.CorrespondenceGraph` | `Screen.Notifications` | `Notifications`, `Bookings`, `Messages`, `Inbox`, `NotifReservations`, `BookingEntry`, `ChatReservationEntry` |
+| `NotificationGraph.kt` | `CorrespondenceGraph` (capital) | `NavGraphNodes.CorrespondenceGraph` | `Screen.Notifications` | `Notifications`, `Bookings`, `Messages`, `Inbox`, `BookingEntry`, `ChatReservationEntry` |
 | `ReservationGraph.kt` | `ReservationGraph` (capital) | `NavGraphNodes.ReservationGraph` | `Screen.Reservations` | `Reservations` |
-| `MiscGraph.kt` | `MiscGraph` (capital) | NONE — no `navigation<…>` wrapper | n/a | bare `Settings`, `Profile`, `Reports`, `Flagged`, `QrLinkRoute`, `OldQRCode` at the mount site |
-| `DebuggingGraph.kt` | `DebugGraph` (capital) | `NavGraphNodes.DebugGraph` | `Screen.AdminProfileView` | `AdminProfileView`, `AdminNotificationView` |
+| `MiscGraph.kt` | `MiscGraph` (capital) | NONE — no `navigation<…>` wrapper | n/a | bare `Profile`, `QrLinkRoute` at the mount site (`Screen.Flagged` is declared but registered by NO graph; `Screen.Reports` no longer exists at all — the admin's `Reports` tab and its screen were dropped; the old-code notice was deleted with the timeout) |
+| `DebuggingGraph.kt` | `DebugGraph` (capital) | NONE — no `navigation<…>` wrapper | n/a | bare `AdminProfileView`, `AdminNotificationView`, `AdminImages`, `AdminMessages` at the mount site |
 
 Name traps (file name ≠ member name, in two files):
 
 - `NotificationGraph.kt` defines `CorrespondenceGraph` — there is no graph member named
   `NotificationGraph` (the `notifications` PACKAGE of `notifications.md` is unrelated).
 - `DebuggingGraph.kt` defines `DebugGraph` — there is no member named `DebuggingGraph`.
-- `StartupGraph.kt`'s node route is the file-local `object StartupGraph`; the
-  `NavGraphNodes` interface has no `StartupGraph` member.
+- `StartupGraph.kt`'s node route is the top-level `object StartupGraph`; the
+  `NavGraphNodes` interface has no `StartupGraph` member. It is package-visible only because
+  the app root names it in `goHomeAfterSignIn`'s pop (app.md); it is still not a member.
 - `MiscGraph.kt` declares no node route at all — the graph has no wrapper node; its
-  screens register bare at every mount.
+  screens register bare at every mount. `DebuggingGraph.kt` is the same shape: its views
+  are bare `composable<Screen.…>`s, so the admin's debug tabs start on the screen itself
+  and `graphNodeFor` never names a node for them.
 
 ## Mounts
 

@@ -27,7 +27,8 @@ import com.example.campbnb.models.ReservationModel
  * @memberproperty LotteryDrawn A lottery was drawn, and its entrants heard the result.
  * @memberproperty LotteryInvited Other owners were asked to join a lottery.
  * @memberproperty CampsitePolicyRemoved An app policy action removed a whole listing.
- * @memberproperty CampsiteTagRemoved An app policy action removed one tag from a listing.
+ * @memberproperty CampsiteAttributeRemoved An app policy action removed one attribute (a tag
+ *     or an amenity) from a listing.
  */
 sealed interface NotificationIntent {
     /**
@@ -105,12 +106,13 @@ sealed interface NotificationIntent {
     ) : NotificationIntent
 
     /**
-     * An admin removed one tag from a listing. The listing itself stays bookable; only
-     * what it advertises changes, and the creator is told the same way.
+     * An admin removed one attribute from a listing — one of its tags or one of its
+     * amenities. The listing itself stays bookable; only what it advertises changes, and
+     * the creator is told the same way.
      */
-    data class CampsiteTagRemoved(
+    data class CampsiteAttributeRemoved(
         val campsite: Campsite,
-        val tag: String,
+        val attribute: String,
         val reason: PolicyReason,
         val actorUserId: String
     ) : NotificationIntent

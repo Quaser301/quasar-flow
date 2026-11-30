@@ -63,8 +63,10 @@ import com.example.campbnb.models.campsitesToMapPins
  * @param notification The shared notification behavior service.
  * @param admin The shared admin policy actions over other users' listings.
  * @param currentUserId The signed-in user's id, for the policy actions' messages.
- * @param currentUserName The signed-in user's name, shown beside their own rating on the
- *     reviews screen before the saved rating is reloaded.
+ * @param currentUserName Asks for the signed-in user's name, shown beside their own rating
+ *     on the reviews screen before the saved rating is reloaded. Asked while drawing, never
+ *     read once here: the sign-in runs after this graph exists, so a name read at build time
+ *     would name no one for every user.
  * @param onNavBack Returns to whatever opened the current screen.
  * @param onOpenMyCampsites Opens the owner's campsite list.
  * @param onOpenLotteries Opens the owner's lottery list.
@@ -81,7 +83,7 @@ fun NavGraphBuilder.campsiteGraph(
     notification: NotificationController,
     admin: AdminController,
     currentUserId: String,
-    currentUserName: String,
+    currentUserName: () -> String,
     fileDownloadWriter: FileDownloadWriter,
 
     onNavBack: () -> Unit,
@@ -95,6 +97,7 @@ fun NavGraphBuilder.campsiteGraph(
     onCampsiteDetailsClicked: (role: UserRole, tab: Screen) -> Unit,
 
     campsiteRepo: CampsiteRepository,
+    lotteryRepository: LotteryRepository,
     campsiteModel: CampsiteModel,
 
     toastGenerator: (String, Int) -> Unit,
@@ -190,7 +193,7 @@ fun NavGraphBuilder.campsiteGraph(
             val detailsLotteryController = remember {
                 LotteryController(
                     detailsLotteryModel,
-                    LotteryRepository(),
+                    lotteryRepository,
                     Database.Lotteries.readEngine(),
                     notification
                 ) { System.currentTimeMillis() }
@@ -199,6 +202,13 @@ fun NavGraphBuilder.campsiteGraph(
 
             var campsiteDetails by remember(route.campsiteId) {
                 mutableStateOf<CampsiteDetails?>(null)
+            }
+
+            // A policy action over the listing (removing one of its tags) edits the SAVED
+            // record, never the drawn view: the view folds tags and amenities together and
+            // carries no fields to write back.
+            var policyCampsite by remember(route.campsiteId) {
+                mutableStateOf<Campsite?>(null)
             }
 
             var isLoading by remember(route.campsiteId) {
@@ -213,10 +223,16 @@ fun NavGraphBuilder.campsiteGraph(
                 mutableStateOf<List<MapPin>>(emptyList())
             }
 
-            LaunchedEffect(route.campsiteId) {
+            // Reading the listing is one step, written once: the node runs it when the
+            // page opens, and runs it again after a policy action has changed the saved
+            // record, so the page shows the record as it now is rather than as it was
+            // when the page opened (a tag taken out of the record is gone from the page
+            // too, not still drawn from the copy the page opened with).
+            fun reloadListing() {
                 isLoading = true
                 errorMessage = null
                 campsiteDetails = null
+                policyCampsite = null
 
                 // First, retrieve the campsite.
                 campsiteRepo.getAll(
@@ -232,6 +248,7 @@ fun NavGraphBuilder.campsiteGraph(
                             errorMessage = "Campsite could not be found."
                             isLoading = false
                         } else {
+                            policyCampsite = campsite
                             // Then retrieve ratings for this campsite.
                             campsiteRepo.getAllRatings(
                                 onSuccess = { allRatings ->
@@ -254,8 +271,12 @@ fun NavGraphBuilder.campsiteGraph(
                                         name = campsite.campName,
                                         rating = averageRating,
                                         reviewCount = campsiteRatings.size,
-                                        tags = (campsite.tags + campsite.campAmenities)
-                                            .distinct(),
+                                        // The two halves of the record stay separate so the
+                                        // page can draw them as two sections and an admin
+                                        // can take either one out (models of the record
+                                        // own what a listing holds).
+                                        tags = campsite.tags,
+                                        amenities = campsite.campAmenities,
                                         capacityGuests = campsite.maxOccupancy,
                                         location = campsite.campLoc,
                                         description = campsite.campDesc,
@@ -278,6 +299,10 @@ fun NavGraphBuilder.campsiteGraph(
                         isLoading = false
                     }
                 )
+            }
+
+            LaunchedEffect(route.campsiteId) {
+                reloadListing()
             }
 
             when {
@@ -343,6 +368,48 @@ fun NavGraphBuilder.campsiteGraph(
                                 }
                             }
                         },
+                        // One attribute out of the SAVED record, not out of the drawn view:
+                        // the view carries no fields to write back (controller.md owns the
+                        // record-building rules). The attributes the admin's Delete Attribute
+                        // menu may offer are BOTH halves of the saved record — choosing a tag
+                        // takes it out of the listing's tags and choosing an amenity takes it
+                        // out of its amenities.
+                        removableAttributes =
+                            (policyCampsite?.tags ?: emptyList()) +
+                                (policyCampsite?.campAmenities ?: emptyList()),
+                        onRemoveAttribute = { attribute, reason ->
+                            val listing = policyCampsite
+                            if (listing == null) {
+                                toastGenerator(
+                                    "Could not remove the attribute.",
+                                    Toast.LENGTH_SHORT
+                                )
+                            } else {
+                                admin.removeAttribute(
+                                    listing,
+                                    attribute,
+                                    reason,
+                                    deviceID
+                                ) { ok ->
+                                    if (ok) {
+                                        toastGenerator(
+                                            "Removed the attribute and told the site's owner.",
+                                            Toast.LENGTH_SHORT
+                                        )
+                                        // The page reads the listing again so the attribute
+                                        // that is gone is gone from the page: the page drew
+                                        // its words when it opened, and the removal edited
+                                        // the saved record, not that copy.
+                                        reloadListing()
+                                    } else {
+                                        toastGenerator(
+                                            "Could not remove the attribute.",
+                                            Toast.LENGTH_LONG
+                                        )
+                                    }
+                                }
+                            }
+                        },
 
                         // The admin taps the picture, opens its settings and removes it
                         // (US 03.03.01); the page then shows no picture.
@@ -354,7 +421,6 @@ fun NavGraphBuilder.campsiteGraph(
                                 }
                             }
                         },
-
                         // "See all reviews" on the details screen swaps this reviews
                         // screen in for the details. The ratings come from the same
                         // model the rating section writes through, so the list shows
@@ -386,7 +452,7 @@ fun NavGraphBuilder.campsiteGraph(
                                 campsiteController,
                                 route.campsiteId,
                                 deviceID,
-                                currentUserName
+                                currentUserName()
                             )
                             LotteryJoinSection(
                                 detailsLotteryModel,
@@ -427,7 +493,8 @@ fun NavGraphBuilder.campsiteGraph(
                     // the screen offers no download at all (the reported regression).
                     fileDownloadWriter = fileDownloadWriter,
                     appViewSettings = appViewSettings,
-                    deviceID = deviceID
+                    deviceID = deviceID,
+                    campsiteRepository = campsiteRepo
                 )
             }
             val model = remember { CampsiteModel() }

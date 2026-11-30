@@ -26,6 +26,12 @@ class CampsiteModel : ObservableModel<CampsiteModel>() {
     var ownedCampsites: List<Campsite> = emptyList()
         private set
 
+    // Why the owner's own list could not be read. It is kept apart from statusMessage on
+    // purpose: that one carries what an ACTION answered (a rating, a review), and a message
+    // set while the owner was on another screen would otherwise read as a missing list.
+    var listReadFailure: String = ""
+        private set
+
     /** Stores every campsite and shows all of them. */
     fun setCampsites(list: List<Campsite>) {
         allCampsites = list
@@ -126,6 +132,14 @@ class CampsiteModel : ObservableModel<CampsiteModel>() {
     /** Stores the campsites that belong to the signed-in owner (US 02.03.01). */
     fun setOwnedCampsites(list: List<Campsite>) {
         ownedCampsites = list
+        // A list that arrived answers the reason an earlier read gave for not arriving.
+        listReadFailure = ""
+        notifyViews()
+    }
+
+    /** Records why the owner's list could not be read, so the list screen can say so. */
+    fun setListReadFailure(reason: String) {
+        listReadFailure = reason
         notifyViews()
     }
 }
