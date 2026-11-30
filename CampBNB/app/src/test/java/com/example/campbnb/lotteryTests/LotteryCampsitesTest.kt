@@ -1,5 +1,6 @@
 package com.example.campbnb.lotteryTests
 
+import com.example.campbnb.models.DateUtils
 import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.LotteryStatus
 import org.junit.Assert
@@ -20,6 +21,8 @@ class LotteryCampsitesTest {
             registrationEnd = registrationEnd,
             bookingStart = bookingStart,
             bookingEnd = bookingEnd,
+            availableStartDate = DateUtils.utcDate(bookingEnd + 86_400_000L),
+            availableEndDate = DateUtils.utcDate(bookingEnd + 5 * 86_400_000L),
             numberOfWinners = 2,
             waitlistCapacity = 3
         )
@@ -40,6 +43,8 @@ class LotteryCampsitesTest {
             registrationEnd = registrationEnd,
             bookingStart = bookingStart,
             bookingEnd = bookingEnd,
+            availableStartDate = DateUtils.utcDate(bookingEnd + 86_400_000L),
+            availableEndDate = DateUtils.utcDate(bookingEnd + 5 * 86_400_000L),
             numberOfWinners = 1
         )
         Assert.assertTrue(lottery.isValid(now))
@@ -118,8 +123,10 @@ class LotteryCampsitesTest {
         Assert.assertFalse(lottery.isValid(now))
     }
 
+    // A lottery must be able to offer a stay of at least one day (main's US 02.08.02 rule:
+    // the same field ReservationController bounds a winner's date selection with).
     @Test
-    fun an_unlimited_waitlist_is_allowed() {
+    fun a_lottery_that_offers_no_stay_never_creates() {
         val now = System.currentTimeMillis()
         val lottery = Lottery(
             ownerId = "owner-1",
@@ -128,6 +135,28 @@ class LotteryCampsitesTest {
             registrationEnd = now + 2000L,
             bookingStart = now + 3000L,
             bookingEnd = now + 4000L,
+            numberOfWinners = 1,
+            maxBookingDays = 0
+        )
+        Assert.assertFalse(lottery.isValid(now))
+    }
+
+    @Test
+    fun an_unlimited_waitlist_is_allowed() {
+        val now = System.currentTimeMillis()
+        val registrationStart = now + 1000L
+        val registrationEnd = registrationStart + 1000L
+        val bookingStart = registrationEnd + 1000L
+        val bookingEnd = bookingStart + 1000L
+        val lottery = Lottery(
+            ownerId = "owner-1",
+            campsiteIds = listOf("camp-one"),
+            registrationStart = now + 1000L,
+            registrationEnd = now + 2000L,
+            bookingStart = now + 3000L,
+            bookingEnd = now + 4000L,
+            availableStartDate = DateUtils.utcDate(bookingEnd + 86_400_000L),
+            availableEndDate = DateUtils.utcDate(bookingEnd + 5 * 86_400_000L),
             numberOfWinners = 3
         )
         Assert.assertTrue(lottery.isValid(now))
@@ -147,8 +176,31 @@ class LotteryCampsitesTest {
         Assert.assertFalse(lottery.isValid(now))
     }
 
+    // The booking period may open ON the day registration ends: what keeps a winner from
+    // booking before there is a winner is the draw itself, not a gap in the dates.
     @Test
-    fun booking_may_not_open_when_registration_is_still_closing() {
+    fun booking_may_open_on_the_day_registration_ends() {
+        val now = System.currentTimeMillis()
+        val registrationStart = now + 1000L
+        val registrationEnd = registrationStart + 1000L
+        val bookingStart = registrationEnd
+        val bookingEnd = registrationEnd + 1000L
+        val lottery = Lottery(
+            ownerId = "owner-1",
+            campsiteIds = listOf("camp-one"),
+            registrationStart = registrationStart,
+            registrationEnd = registrationEnd,
+            bookingStart = bookingStart,
+            bookingEnd = bookingEnd,
+            availableStartDate = DateUtils.utcDate(bookingEnd + 86_400_000L),
+            availableEndDate = DateUtils.utcDate(bookingEnd + 5 * 86_400_000L),
+            numberOfWinners = 1
+        )
+        Assert.assertTrue(lottery.isValid(now))
+    }
+
+    @Test
+    fun booking_may_not_open_before_registration_ends() {
         val now = System.currentTimeMillis()
         val registrationEnd = now + 2000L
         val lottery = Lottery(
@@ -156,9 +208,28 @@ class LotteryCampsitesTest {
             campsiteIds = listOf("camp-one"),
             registrationStart = now + 1000L,
             registrationEnd = registrationEnd,
-            bookingStart = registrationEnd,
-            bookingEnd = registrationEnd + 1000L,
+            bookingStart = registrationEnd - 1000L,
+            bookingEnd = registrationEnd,
             numberOfWinners = 1
+        )
+        Assert.assertFalse(lottery.isValid(now))
+    }
+
+    // The winners cap is bounded at both ends: at least one winner, and below the largest
+    // whole number the records can hold.
+    @Test
+    fun a_winners_cap_at_the_whole_number_limit_never_creates() {
+        val now = System.currentTimeMillis()
+        val lottery = Lottery(
+            ownerId = "owner-1",
+            campsiteIds = listOf("camp-one"),
+            registrationStart = now + 1000L,
+            registrationEnd = now + 2000L,
+            bookingStart = now + 3000L,
+            bookingEnd = now + 4000L,
+            availableStartDate = DateUtils.utcDate(now + 4000L + 86_400_000L),
+            availableEndDate = DateUtils.utcDate(now + 4000L + 5 * 86_400_000L),
+            numberOfWinners = Int.MAX_VALUE
         )
         Assert.assertFalse(lottery.isValid(now))
     }

@@ -84,8 +84,15 @@ fun NavGraphBuilder.startupGraph(
                 // check in the app reads the saved profile, not the app view.
                 // The profile starts with no roles; the role screen grants one.
                 onSignUp = { email, username, phoneNumber ->
-                    userController.register(deviceID, username, email, phoneNumber) { }
-                    navToRoleSelector()
+                    // The role screen records the role ON the saved profile, so it
+                    // waits for the save: opening it beside a save that has not
+                    // answered yet finds no signed-in user at all, and that is the
+                    // sign-up that granted no role — not even the free ones. The
+                    // profile is the signed-in user the moment the save answers, so
+                    // the role picker opens after that.
+                    userController.register(deviceID, username, email, phoneNumber) {
+                        navToRoleSelector()
+                    }
                 }
             )
         }

@@ -56,7 +56,8 @@ class NotificationWatcher(
                         }
                         .forEach { notification ->
                             val wantsCsv = csvDelivery != null &&
-                                    notification.type == NotificationType.CONFIRMATION &&
+                                    (notification.type == NotificationType.CONFIRMATION ||
+                                            notification.type == NotificationType.CANCELLATION) &&
                                     csvDelivery.wantsCsv(userId)
 
                             if (wantsCsv) {

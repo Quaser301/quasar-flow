@@ -9,6 +9,7 @@ import com.example.campbnb.controller.MessageNotificationAdapter
 import com.example.campbnb.controller.NotificationController
 import com.example.campbnb.controller.UserController
 import com.example.campbnb.data.CampsiteRepository
+import com.example.campbnb.data.CampsiteRemovalRepository
 import com.example.campbnb.data.FirestoreMessageRepository
 import com.example.campbnb.data.FirestoreNotificationRepository
 import com.example.campbnb.data.LotteryRepository
@@ -24,7 +25,10 @@ import com.example.campbnb.data.ReservationRepository
 import com.example.campbnb.data.UserRepository
 import com.example.campbnb.database.Database
 import com.example.campbnb.models.Role
-import com.example.campbnb.Screen
+import com.example.campbnb.controller.LotteryController
+import com.example.campbnb.controller.ReservationController
+import com.example.campbnb.models.Availability
+import com.example.campbnb.models.LotteryModel
 import com.example.campbnb.models.UserModel
 import com.example.campbnb.ui.shared.DeviceId
 import com.example.campbnb.viewModels.AppViewSettingController
@@ -56,12 +60,13 @@ object AppContainer: Dependencies {
     override var currentUserId by mutableStateOf(DEMO_ENTRANT)
 
     /**
-     * Whether the signed-in user holds the owner role, as recorded on their saved profile.
-     * This is what decides the owner's own sent notices view, so an owner reaches it
-     * however they signed in, not only as one of the demo users.
+     * Whether the signed-in user may act as an owner, as recorded on their saved profile:
+     * the owner role itself, or an admin, who acts as an owner and reaches every screen
+     * an owner does. This is what decides the owner's own sent notices view, so a user
+     * reaches it however they signed in, not only as one of the demo users.
      */
     override val currentUserIsOwner: Boolean
-        get() = userModel.currentUser?.roles?.contains(Role.OWNER) ?: false
+        get() = userModel.currentUser?.roles?.any { it == Role.OWNER || it == Role.ADMIN } ?: false
 
     /**
      * Creates the notification repository once, when first needed.
@@ -85,6 +90,35 @@ object AppContainer: Dependencies {
         )
     }
 
+    override val availability: Availability by lazy {
+        Availability(Database.Campsites.readEngine())
+    }
+
+    /**
+     * Creates the lottery repository once, when first needed.
+     */
+    override val lotteryRepository: LotteryRepository by lazy {
+        LotteryRepository()
+    }
+
+    override val lotteryController: LotteryController by lazy {
+        LotteryController(
+            LotteryModel(),
+            lotteryRepository,
+            Database.Lotteries.readEngine(),
+            notificationController
+        ) { System.currentTimeMillis() }
+    }
+
+    override val reservationController: ReservationController by lazy {
+        ReservationController(
+            lotteryController,
+            availability,
+            reservationRepository,
+            notificationController
+        )
+    }
+
     /**
      * Creates the message repository once, when first needed.
      */
@@ -94,6 +128,15 @@ object AppContainer: Dependencies {
 
     override val campsiteRepository: CampsiteRepository by lazy {
         CampsiteRepository()
+    }
+
+    /**
+     * Creates the removal boundary once, when first needed. It wraps the existing
+     * reservation and lottery services rather than holding its own, so an admin's
+     * deletion reaches the same storage the rest of the app reads.
+     */
+    override val campsiteRemovalRepository: CampsiteRemovalRepository by lazy {
+        CampsiteRemovalRepository()
     }
 
     /**
@@ -120,8 +163,9 @@ object AppContainer: Dependencies {
             userController,
             userRepository,
             campsiteRepository,
-            LotteryRepository(),
-            notificationController
+            lotteryRepository,
+            notificationController,
+            campsiteRemovalRepository
         )
     }
 
@@ -186,11 +230,23 @@ object AppContainer: Dependencies {
 
     override var homeTab: Screen? by mutableStateOf(null)
 
+    // The chat a tapped MESSAGE notice opens in the messages tab, or null for the plain
+    // list. Under the home bar a chat is NOT a navigation: a bridge frame that draws the
+    // same tab again is a back press that looks like it did nothing (the reported extra
+    // press), so the tab opens the chat as state instead.
+    override var openChatReservationId: String? by mutableStateOf(null)
+
+    override val openChatHere: (String?) -> Unit = { id -> openChatReservationId = id }
+
+    // The app asked the device for its camera at start; the only answer that is
+    // carried is a NO, and the scanner screen opens a camera unless it reads one.
+    override var cameraRefused by mutableStateOf(false)
+
     fun init(context: android.content.Context) {
         deviceID = DeviceId.get(context)
         currentUserId = deviceID
         // Notification settings are seeded here so the entrant's saved toggles are
-        // alive before the Settings screen first reads them.
+        // alive before the Profile view first reads them.
         notificationPreferencesService.loadNotificationSettings(
             deviceID,
             { enabled -> entrantSettings.applyLoadedNotificationSettings(enabled) },

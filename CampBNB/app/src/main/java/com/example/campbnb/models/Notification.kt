@@ -1,8 +1,10 @@
 package com.example.campbnb.models
 
+
 import com.example.campbnb.database.Identifiable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.ServerTimestamp
+
 
 /**
  * Represents all fields one notification holds for a single user
@@ -25,10 +27,12 @@ import com.google.firebase.firestore.ServerTimestamp
  * @property readAt Timestamp recording when the recipient opened it.
  */
 
+
 class Notification (
     var recipientId: String = "",
     var senderId: String = "",
     var type: NotificationType = NotificationType.OWNER_NOTICE,
+    var audience: NotificationAudience = NotificationAudience.GENERAL,
     var title: String = "",
     var message: String = "",
     var lotteryId: String = "",
@@ -39,6 +43,7 @@ class Notification (
     @ServerTimestamp var sentAt: Timestamp? = null,
     var readAt: Timestamp? = null
 ) : Identifiable()
+
 
 /**
  * Notification categories
@@ -58,10 +63,18 @@ enum class NotificationType {
     INVITE
 }
 
+
 /**
  * The state of a saved notification
  */
 enum class NotificationStatus {
     UNREAD,
     READ
+}
+
+
+enum class NotificationAudience {
+    OWNER,
+    ENTRANT,
+    GENERAL
 }

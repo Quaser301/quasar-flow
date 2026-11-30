@@ -30,7 +30,10 @@ import com.example.campbnb.controller.LotteryController
 import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.LotteryModel
+import com.example.campbnb.models.LotteryStatus
 import com.example.campbnb.models.ViewObserver
+import com.example.campbnb.ui.components.campsiteLabelOf
+import com.example.campbnb.ui.components.describeLotteryStatus
 import com.example.campbnb.ui.shared.AppViewModificationIsValidForCurrentWindowChecker
 import com.example.campbnb.ui.shared.observeModel
 import com.example.campbnb.viewModels.AppView
@@ -105,7 +108,7 @@ class LotteryMonitorActivity(
         LaunchedEffect(resolvedOwnerId) {
             if (resolvedOwnerId.isNotBlank()) {
                 controller.loadOwnerLotteries(resolvedOwnerId)
-                controller.loadOwnerCampsites(resolvedOwnerId) { fetchedCampsites ->
+                controller.loadCampsitesCoveredBy(resolvedOwnerId) { fetchedCampsites ->
                     campsitesMap = fetchedCampsites.associateBy { it.id }
                 }
             }
@@ -139,13 +142,28 @@ class LotteryMonitorActivity(
                 )
             }
 
+            // A list that could not be pulled says so instead of drawing nothing. The reason
+            // belongs to the read that failed and is kept beside the list it is about, so it
+            // never goes stale once a later read arrives.
+            if (model.listReadFailure.isNotBlank()) {
+                Text(
+                    text = model.listReadFailure,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp).testTag("lottery_list_read_failure")
+                )
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
                 items(model.lotteryList) { lottery ->
-                    val campsiteNames = lottery.campsiteIds.map { id -> campsitesMap[id]?.campName ?: id }
+                    val campsiteNames = lottery.campsiteIds.map { id -> campsiteLabelOf(campsitesMap[id]) }
+                    // The state is read once per card: the label and the Delete control
+                    // describe the same card, and two clock reads could disagree mid-frame
+                    // and offer a control that does not match the words above it.
+                    val lotteryState = lottery.statusAt(System.currentTimeMillis())
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -169,7 +187,7 @@ class LotteryMonitorActivity(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Status: ${lottery.statusAt(System.currentTimeMillis())}",
+                                    text = "Status: ${describeLotteryStatus(lotteryState)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium
@@ -181,6 +199,41 @@ class LotteryMonitorActivity(
                                 modifier = Modifier.testTag("lottery_details_open").padding(start = 8.dp)
                             ) {
                                 Text("Details")
+                            }
+
+                            // A lottery in this list that belongs to another owner is one
+                            // this viewer JOINED (US 02.08.02): the one thing a joined owner
+                            // may do is add one of their own campsites to THAT lottery, so the
+                            // card offers it directly rather than leaving "Create Lottery" as
+                            // the only route, which would start a second lottery.
+                            //
+                            // The campsites a lottery covers stop being changeable once its
+                            // booking period has started, which is where the primary owner's
+                            // own editing stops, so the joined owner's route to change them is
+                            // offered on that same rule rather than on every card.
+                            val campsitesStillChangeable =
+                                lotteryState != LotteryStatus.BOOKING &&
+                                        lotteryState != LotteryStatus.CLOSED
+                            if (lottery.ownerId != resolvedOwnerId && campsitesStillChangeable) {
+                                Button(
+                                    onClick = { goToLotteryDetails(lottery) },
+                                    modifier = Modifier.testTag("lottery_add_campsite").padding(start = 8.dp)
+                                ) {
+                                    Text("Add Campsite")
+                                }
+                            }
+
+                            // A lottery whose booking window has already passed can no
+                            // longer be joined, edited or drawn, so it is only clutter
+                            // in this list: deleting it is the one thing an owner may
+                            // do with it, and the card answers by simply going away.
+                            if (lotteryState == LotteryStatus.CLOSED) {
+                                Button(
+                                    onClick = { controller.deleteLottery(lottery) },
+                                    modifier = Modifier.testTag("lottery_delete_closed").padding(start = 8.dp)
+                                ) {
+                                    Text("Delete")
+                                }
                             }
                         }
                     }

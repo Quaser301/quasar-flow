@@ -9,10 +9,11 @@ import com.example.campbnb.models.LotteryModel
 import com.example.campbnb.models.LotteryStatus
 import com.example.campbnb.models.NotificationIntent
 import com.example.campbnb.models.WaitingListEntry
+import kotlin.math.abs
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import com.example.campbnb.models.LotteryEntryStatus
 
 private val DAY_MILLIS = 24L * 60L * 60L * 1000L
 
@@ -91,6 +92,64 @@ class LotteryController(
         }, onFailure = onFailure)
     }
 
+
+    /**
+     * Whether one of these campsites already belongs to a lottery that has not been drawn.
+     *
+     * A campsite holds one lottery at a time. Two undrawn lotteries covering the same campsite
+     * would leave the join path picking one of two pools the entrant cannot tell apart, so the
+     * owner is stopped from making the second one. A DRAWN lottery has finished its entries and
+     * does not block a new one.
+     *
+     * @param campsiteIds The campsites the new lottery would cover.
+     * @param excludingId The lottery being edited, so an edit is never blocked by the lottery
+     * it is already standing on.
+     * @param onResult Receives true when an undrawn lottery covers one of them. A read that
+     * fails answers false: the form must not refuse a lottery on records it never got.
+     * @author Qwen 3.8 Flash Next Coder IQ1_M (Alibaba)
+     */
+    fun hasUndrawnLotteryFor(
+        campsiteIds: List<String>,
+        excludingId: String = "",
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        if (campsiteIds.isEmpty()) {
+            onResult(false)
+            return
+        }
+        repo.getAllLotteries(
+            onSuccess = { all ->
+                onResult(
+                    all.any {
+                        it.id != excludingId &&
+                                !it.drawn &&
+                                it.campsiteIds.any { campsite -> campsiteIds.contains(campsite) }
+                    }
+                )
+            },
+            onFailure = { onResult(false) }
+        )
+    }
+
+    /**
+     * Loads a lottery by its ID.
+     *
+     * Used by ReservationController to validate the booking window
+     * and maximum number of consecutive booking days.
+     */
+    fun getLottery(
+        lotteryId: String,
+        onSuccess: (Lottery?) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        lotteries.getById(
+            lotteryId,
+            onSuccess = onSuccess,
+            onFailure = onFailure
+        )
+    }
+
+
     /** Finds the open lottery for a campsite and whether the user is on its waiting list (US 01.01.06). */
     fun loadEntrantStatus(campsiteId: String, userId: String) {
         repo.getAllLotteries(
@@ -118,9 +177,10 @@ class LotteryController(
     }
 
     /**
-     * Puts the user on the waiting list if registration is open, there is room, and they
-     * are not already on it (US 01.01.06, 01.02.01). The result is reported through the
-     * model's status message.
+     * Puts the user into the lottery if registration is open, there is room, and they
+     * are not already in it (US 01.01.06, 01.02.01). The result is reported through the
+     * model's status message. The record that holds an entrant is still named for the
+     * waiting list, but what the user hears names the lottery, which is what they joined.
      */
     fun join(lottery: Lottery, userId: String) {
         if (userId.isBlank()) {
@@ -136,9 +196,9 @@ class LotteryController(
             lottery.id,
             onSuccess = { entries ->
                 if (containsUser(entries, userId)) {
-                    model.setStatusMessage("You are already on the waiting list")
+                    model.setStatusMessage("You are already in this lottery")
                 } else if (isWaitlistFull(lottery, entries.size)) {
-                    model.setStatusMessage("The waiting list is full")
+                    model.setStatusMessage("The lottery is full")
                 } else {
                     addToWaitlist(lottery, userId, now)
                 }
@@ -147,7 +207,7 @@ class LotteryController(
         )
     }
 
-    /** Takes the user off the waiting list (US 01.02.02). */
+    /** Takes the user out of the lottery they joined (US 01.02.02). */
     fun leave(lottery: Lottery, userId: String) {
         if (userId.isBlank()) {
             model.setStatusMessage("Please sign in before leaving a lottery")
@@ -158,10 +218,10 @@ class LotteryController(
             userId,
             onComplete = { result ->
                 if (result.isSuccess) {
-                    model.setStatusMessage("You left the waiting list")
+                    model.setStatusMessage("You left the lottery")
                     loadWaitlist(lottery, userId)
                 } else {
-                    model.setStatusMessage("Could not leave the waiting list")
+                    model.setStatusMessage("Could not leave the lottery")
                 }
             }
         )
@@ -173,10 +233,10 @@ class LotteryController(
             entry,
             onComplete = { result ->
                 if (result.isSuccess) {
-                    model.setStatusMessage("You joined the waiting list")
+                    model.setStatusMessage("You have joined the lottery")
                     loadWaitlist(lottery, userId)
                 } else {
-                    model.setStatusMessage("Could not join the waiting list")
+                    model.setStatusMessage("Could not join the lottery")
                 }
             }
         )
@@ -233,8 +293,78 @@ class LotteryController(
     fun loadOwnerLotteries(ownerId: String) {
         repo.getAllLotteries(
             onSuccess = { all -> model.setLotteries(all.filter { it.visibleTo(ownerId) }) },
-            onFailure = { error -> model.setStatusMessage("Could not load lotteries: " + error.message) }
+            onFailure = { error -> model.setListReadFailure("Could not load lotteries: " + error.message) }
         )
+    }
+
+    /**
+     * Reads the campsites the lotteries an owner sees actually cover, however they are
+     * owned. A lottery names the campsites its invited owners own as well as the primary
+     * owner's, and a listing that only reads one owner's own has no name for any of the
+     * others — it draws the record's key, which is what the owners saw as UUIDs. The
+     * ids come from the same lotteries [loadOwnerLotteries] reads, filtered the same
+     * way by visibility, because the names a viewer may see are the names of the
+     * lotteries that viewer may see.
+     *
+     * @param ownerId The owner whose lotteries view is asking for names.
+     * @param onResult Called with the campsites those lotteries cover; a read that
+     *     answers with nothing calls with nothing.
+     */
+    fun loadCampsitesCoveredBy(ownerId: String, onResult: (List<Campsite>) -> Unit) {
+        repo.getAllLotteries(
+            onSuccess = { all ->
+                val covered = all.filter { it.visibleTo(ownerId) }
+                    .flatMap { it.campsiteIds }.distinct()
+                if (covered.isEmpty()) {
+                    onResult(emptyList())
+                } else {
+                    repo.getAllCampsites(
+                        onSuccess = { campsites ->
+                            onResult(campsites.filter { it.id in covered })
+                        },
+                        onFailure = { onResult(emptyList()) }
+                    )
+                }
+            },
+            onFailure = { onResult(emptyList()) }
+        )
+    }
+
+    /**
+     * Deletes a lottery that has finished (US 02.04.08): an owner's lotteries view
+     * otherwise keeps collecting lotteries whose booking window has already passed, and
+     * such a lottery can no longer be joined, edited or drawn, so it is only clutter.
+     * Only a CLOSED lottery may be deleted — an open one still holds its entrants'
+     * places, and one whose booking window is still ahead still has reservations to
+     * make, so deleting either would silently drop work the user is doing. The deleted
+     * lottery is taken out of the model's list as well as out of the records, which is
+     * what answers the card the owner pressed on with the card simply gone.
+     *
+     * @param lottery The lottery the owner asked to delete.
+     * @param onDone Called with whether the lottery was deleted.
+     */
+    fun deleteLottery(
+        lottery: Lottery,
+        onDone: (Boolean) -> Unit = {}
+    ) {
+        if (lottery.statusAt(clock()) != LotteryStatus.CLOSED) {
+            model.setStatusMessage("This lottery is not finished yet")
+            onDone(false)
+            return
+        }
+        repo.deleteLottery(lottery.id) { result ->
+            if (result.isSuccess) {
+                model.setLotteries(
+                    model.lotteryList.filterNot { it.id == lottery.id }
+                )
+                onDone(true)
+            } else {
+                model.setStatusMessage(
+                    "Could not delete the lottery: " + result.exceptionOrNull()?.message
+                )
+                onDone(false)
+            }
+        }
     }
 
     /**
@@ -306,16 +436,20 @@ class LotteryController(
     }
 
     /**
-     * Saves the campsite list as a joining owner edited it (US 02.04.08): the campsites of
-     * other owners are kept, the campsites of [editorId] become exactly
-     * [selectedCampsiteIds], and everything else about the lottery, its dates, winner
-     * settings, invited and joining owners, is copied unchanged, which is what keeps a
-     * joining owner from changing the parameters. A campsite the editor does not own is
-     * refused, and so is an edit that would leave the lottery with no campsite.
+     * Saves a joining owner's campsites to the lottery they were invited to (US 02.04.08,
+     * US 02.08.02): the lottery on file keeps every campsite it already covers that the
+     * editor has no say about, its primary owner, and every parameter, and the editor's
+     * checked campsites are set as the ones they own. An editor may take a campsite OUT
+     * as well as put one in — an invited owner only ever has a say about their own, while
+     * the primary owner owns the whole booking and may take any campsite out, an invited
+     * owner's included, as long as one remains. A campsite that is neither the editor's
+     * own nor already on the lottery is refused, since adding someone else's is not the
+     * editor's to do.
      *
-     * @param editorId The joining owner whose selection is saved.
+     * @param editorId The owner whose selection is saved.
      * @param lottery The lottery as it is now.
-     * @param selectedCampsiteIds The editor's campsites the edited lottery will cover.
+     * @param selectedCampsiteIds The campsites the editor left checked: their own to
+     *     include, and a campsite already covered stays checked to keep it.
      * @param onSuccess Called once the edited lottery is stored.
      * @param onFailure Receives the store's error or a refusal.
      */
@@ -330,13 +464,22 @@ class LotteryController(
             ownerId = editorId,
             onSuccess = { ownedCampsites ->
                 val ownedIds = ownedCampsites.map { it.id }.toSet()
-                if (!selectedCampsiteIds.all { it in ownedIds }) {
+                // A selection may name the editor's own campsites and may keep one the
+                // lottery already covers; naming anything else would add a campsite the
+                // editor has no say about.
+                val selectable = ownedIds + lottery.campsiteIds
+                if (!selectedCampsiteIds.all { it in selectable }) {
                     onFailure(
-                        IllegalArgumentException("Only your own campsites can be added to a lottery")
+                        IllegalArgumentException("Only your own campsites can be chosen for a lottery")
                     )
                 } else {
-                    val keptByOthers = lottery.campsiteIds.filterNot { it in ownedIds }
-                    val editedCampsiteIds = (keptByOthers + selectedCampsiteIds).distinct()
+                    // What the editor may take out: their own campsites always, and for
+                    // the primary owner every campsite the lottery covers.
+                    val mayRemove =
+                        if (editorId == lottery.ownerId) lottery.campsiteIds.toSet()
+                        else ownedIds
+                    val kept = lottery.campsiteIds.filterNot { it in mayRemove }
+                    val editedCampsiteIds = (kept + selectedCampsiteIds).distinct()
                     if (editedCampsiteIds.isEmpty()) {
                         onFailure(
                             IllegalArgumentException("A lottery must cover at least one campsite")
@@ -370,9 +513,12 @@ class LotteryController(
      *
      * @param lottery The lottery to force-close, as it is now.
      * @param nameOfCampsite Resolves the campsite names the notices carry; the caller
-     *     knows the lotteried campsites.
+     *     knows the lotteried campsites. A caller that names none gets the plain words
+     *     the notices use for an unnamed place, never a database key: the entrants hear
+     *     the draw, and only the admin's debug view reads keys.
      * @param onDone Called with whether the closed lottery was stored.
      */
+
     fun forceCloseLottery(
         lottery: Lottery,
         nameOfCampsite: (String) -> String = { id -> id },
@@ -386,55 +532,124 @@ class LotteryController(
                 val winners = entrants.shuffled().take(lottery.numberOfWinners)
                 val losers = entrants.filterNot { it in winners }
                 val now = clock()
+
                 val closed = lottery.copy(
                     drawn = true,
                     winnerIds = winners,
-                    // a window that has not started yet is pulled to now too, so the
-                    // force-closed lottery always reads BOOKING at its own clock
                     registrationStart = if (lottery.registrationStart > now) now
-                        else lottery.registrationStart,
+                    else lottery.registrationStart,
                     registrationEnd = now,
-                    // the booking period the owner chose is kept; only a window that
-                    // has not opened yet is pulled to now, and a period that already
-                    // passed is held open for the rest of today
-                    bookingStart = if (lottery.bookingStart > now) now
-                        else lottery.bookingStart,
-                    bookingEnd = if (lottery.bookingEnd < now) startOfTodayUtc() + DAY_MILLIS - 1
-                        else lottery.bookingEnd
+                    bookingStart = maxOf(lottery.bookingStart, now + 1),
+                    bookingEnd = if (lottery.bookingEnd < now)
+                        startOfTodayUtc() + DAY_MILLIS - 1
+                    else lottery.bookingEnd
                 ).also {
-                    // the draw edits the SAME record: copy() does not carry the id
-                    // inherited from Identifiable, and a fresh id would save a second
-                    // copy of this lottery
+                    // Preserve the existing Firestore document ID.
                     it.id = lottery.id
                 }
+
+                // Save the drawn lottery before updating individual entry statuses.
                 repo.save(
                     closed,
                     onSuccess = {
-                        notifications.notify(
-                            NotificationIntent.LotteryDrawn(
-                                lotteryId = closed.id,
-                                campsiteName =
-                                    closed.campsiteIds.map(nameOfCampsite).joinToString(", "),
-                                winnerIds = winners,
-                                loserIds = losers
-                            )
+                        updateDrawnEntryStatuses(
+                            entries = entries,
+                            winnerIds = winners,
+                            index = 0,
+                            onComplete = { success, error ->
+                                if (!success) {
+                                    model.setStatusMessage(
+                                        "Lottery was drawn, but some entrant statuses could not be updated: " +
+                                                (error?.message ?: "Unknown error")
+                                    )
+                                    onDone(false)
+                                } else {
+                                    notifications.notify(
+                                        NotificationIntent.LotteryDrawn(
+                                            lotteryId = closed.id,
+                                            campsiteName = closed.campsiteIds
+                                                .map(nameOfCampsite)
+                                                .joinToString(", "),
+                                            winnerIds = winners,
+                                            loserIds = losers
+                                        )
+                                    )
+
+                                    model.setStatusMessage(
+                                        "The lottery was closed and drawn"
+                                    )
+                                    onDone(true)
+                                }
+                            }
                         )
                         model.setStatusMessage("The lottery was closed and drawn")
                         onLotteryUpdated(closed)
                         onDone(true)
                     },
                     onFailure = { error ->
-                        model.setStatusMessage("Could not force-close the lottery: " + error.message)
+                        model.setStatusMessage(
+                            "Could not force-close the lottery: " + error.message
+                        )
                         onDone(false)
                     }
                 )
             },
             onFailure = { error ->
-                model.setStatusMessage("Could not read the waiting list: " + error.message)
+                model.setStatusMessage(
+                    "Could not read the waiting list: " + error.message
+                )
                 onDone(false)
             }
         )
     }
+
+    private fun updateDrawnEntryStatuses(
+        entries: List<WaitingListEntry>,
+        winnerIds: List<String>,
+        index: Int = 0,
+        onComplete: (Boolean, Exception?) -> Unit
+    ) {
+        // All entries have been updated successfully.
+        if (index >= entries.size) {
+            onComplete(true, null)
+            return
+        }
+
+        val entry = entries[index]
+
+        val newStatus = if (entry.userId in winnerIds) {
+            LotteryEntryStatus.WON_AWAITING_RESPONSE
+        } else {
+            LotteryEntryStatus.NOT_SELECTED
+        }
+
+        // Create an updated entry while preserving its deterministic ID.
+        val updatedEntry = WaitingListEntry(
+            lotteryId = entry.lotteryId,
+            userId = entry.userId,
+            joinedAt = entry.joinedAt,
+            status = newStatus
+        )
+
+        repo.updateEntry(updatedEntry) { result ->
+            if (result.isSuccess) {
+                // Continue only after this entry has been saved.
+                updateDrawnEntryStatuses(
+                    entries = entries,
+                    winnerIds = winnerIds,
+                    index = index + 1,
+                    onComplete = onComplete
+                )
+            } else {
+                onComplete(
+                    false,
+                    (result.exceptionOrNull()
+                        ?: Exception("Could not update waiting-list entry")) as Exception?
+                )
+            }
+        }
+    }
+
 
     /**
      * The first millisecond of today on the UTC basis — the basis every lottery date the
@@ -443,10 +658,7 @@ class LotteryController(
      */
     private fun startOfTodayUtc(): Long =
         try {
-            val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            formatter.timeZone = TimeZone.getTimeZone("UTC")
-            val parsed = formatter.parse(DateUtils.today())
-            if (parsed != null) parsed.time else clock()
+            DateUtils.utcDayStartMillis(DateUtils.today())
         } catch (e: Exception) {
             clock()
         }
@@ -466,6 +678,177 @@ class LotteryController(
             join(lottery, userId)
         }
     }
+
+
+    /**
+     * Loads every waiting-list entry belonging to an entrant.
+     * Used by the My Bookings screen to show lottery outcomes.
+     */
+    fun loadEntrantEntries(
+        userId: String,
+        onSuccess: (List<WaitingListEntry>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (userId.isBlank()) {
+            onFailure(IllegalArgumentException("A valid user ID is required"))
+            return
+        }
+
+        repo.getEntriesByUser(
+            userId = userId,
+            onSuccess = onSuccess,
+            onFailure = onFailure
+        )
+    }
+
+
+    /**
+     * Checks whether this entrant has accepted their win for this lottery.
+     */
+    fun checkEntrantAccepted(
+        lotteryId: String,
+        userId: String,
+        onSuccess: (Boolean) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        repo.getEntriesByUser(
+            userId = userId,
+            onSuccess = { entries ->
+                val entry = entries.firstOrNull {
+                    it.lotteryId == lotteryId
+                }
+
+                onSuccess(
+                    entry != null &&
+                            entry.id == WaitingListEntry.makeId(lotteryId, userId) &&
+                            entry.status == LotteryEntryStatus.ACCEPTED
+                )
+            },
+            onFailure = onFailure
+        )
+    }
+
+
+    /**
+     * Accepts a lottery win.
+     *
+     * The entrant must have a WON_AWAITING_RESPONSE entry, and the
+     * lottery booking window must currently be open.
+     *
+     * This does not create a reservation. The entrant still needs
+     * to select dates and complete the reservation process.
+     */
+    fun acceptLotteryWin(
+        lotteryId: String,
+        userId: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (lotteryId.isBlank() || userId.isBlank()) {
+            onFailure(IllegalArgumentException("Invalid lottery or user ID"))
+            return
+        }
+
+        isBookingOpen(
+            lotteryId = lotteryId,
+            onSuccess = { isOpen ->
+                if (!isOpen) {
+                    onFailure(
+                        IllegalStateException("The booking window is not open")
+                    )
+                } else {
+                    updateEntrantWinStatus(
+                        lotteryId = lotteryId,
+                        userId = userId,
+                        newStatus = LotteryEntryStatus.ACCEPTED,
+                        onSuccess = onSuccess,
+                        onFailure = onFailure
+                    )
+                }
+            },
+            onFailure = onFailure
+        )
+    }
+
+    /**
+     * Declines a lottery win without creating a reservation.
+     */
+    fun declineLotteryWin(
+        lotteryId: String,
+        userId: String,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (lotteryId.isBlank() || userId.isBlank()) {
+            onFailure(IllegalArgumentException("Invalid lottery or user ID"))
+            return
+        }
+
+        updateEntrantWinStatus(
+            lotteryId = lotteryId,
+            userId = userId,
+            newStatus = LotteryEntryStatus.DECLINED,
+            onSuccess = onSuccess,
+            onFailure = onFailure
+        )
+    }
+
+    /**
+     * Updates an entrant's status only if their current entry is
+     * WON_AWAITING_RESPONSE.
+     */
+    private fun updateEntrantWinStatus(
+        lotteryId: String,
+        userId: String,
+        newStatus: LotteryEntryStatus,
+        onSuccess: () -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        repo.getEntriesByUser(
+            userId = userId,
+            onSuccess = { entries ->
+                val entry = entries.firstOrNull {
+                    it.lotteryId == lotteryId
+                }
+
+                if (entry == null) {
+                    onFailure(
+                        IllegalStateException("Your lottery entry could not be found")
+                    )
+                    return@getEntriesByUser
+                }
+
+                if (entry.status != LotteryEntryStatus.WON_AWAITING_RESPONSE) {
+                    onFailure(
+                        IllegalStateException(
+                            "This lottery entry is no longer awaiting a response"
+                        )
+                    )
+                    return@getEntriesByUser
+                }
+
+                val updatedEntry = WaitingListEntry(
+                    lotteryId = entry.lotteryId,
+                    userId = entry.userId,
+                    joinedAt = entry.joinedAt,
+                    status = newStatus
+                )
+
+                repo.updateEntry(updatedEntry) { result ->
+                    if (result.isSuccess) {
+                        onSuccess()
+                    } else {
+                        onFailure(
+                            result.exceptionOrNull() as? Exception
+                                ?: Exception("Could not update your lottery entry")
+                        )
+                    }
+                }
+            },
+            onFailure = onFailure
+        )
+    }
+
 
     fun loadWaitlistEntries(lotteryId: String, onResult: (List<WaitingListEntry>) -> Unit) {
         repo.getEntries(

@@ -23,14 +23,13 @@ import com.example.campbnb.ui.search.SearchScreen
 import com.example.campbnb.ui.shared.observeModel
 import kotlinx.serialization.Serializable
 import com.example.campbnb.models.Campsite
-
+import com.example.campbnb.models.campsitesToMapPins
 
 
 
 /**
  * The explore screen and the related search screen.
  *
- * @param navToSettings Opens the settings screen from Explore.
  * @param navToCampsite Opens one campsite's details page from an explore card.
  * @param navToSearch Opens the search screen for a typed query.
  * @param navToCampDetails Opens one campsite's details page from a search result.
@@ -42,10 +41,11 @@ import com.example.campbnb.models.Campsite
  * @param campsiteModel The shared model the search results draw through.
  * @param campsiteControl The shared controller that loads and searches.
  * @param toastGenerator Reports a load failure to the user; the caller owns the channel.
+ * @param cameraRefused Whether the device said NO to the app using its camera; the
+ *   camera scanner opens a camera unless this says the device refused.
  */
 fun NavGraphBuilder.exploreGraph(
 
-    navToSettings: () -> Unit,
     navToCampsite: (data: CampsiteCardData) -> Unit,
     navToSearch: (String) -> Unit,
     navToCampDetails: (role: UserRole, campsiteId: String) -> Unit,
@@ -61,7 +61,9 @@ fun NavGraphBuilder.exploreGraph(
 
     campsiteControl: CampsiteController,
 
-    toastGenerator: (reason: String, duration:Int) -> Unit
+    toastGenerator: (reason: String, duration:Int) -> Unit,
+
+    cameraRefused: Boolean = false
 ) {
     navigation<NavGraphNodes.ExploreGraph>(startDestination = Screen.Explore) {
         composable<Screen.Explore> {
@@ -86,12 +88,22 @@ fun NavGraphBuilder.exploreGraph(
                 )
             }
 
-            val cards = toCardList(loadedCampsites, campsiteModel)
+            // The cards are built once per list of campsites, not once per frame: the
+            // grid draws them on every draw, and converting the whole list again each
+            // time is what the device profile showed as the screen's whole cost. The
+            // pins are keyed on the same list for the same reason.
+            val cards = remember(loadedCampsites) {
+                toCardList(loadedCampsites, campsiteModel)
+            }
+
+            val mapPins = remember(loadedCampsites) {
+                campsitesToMapPins(loadedCampsites)
+            }
 
             ExploreScreen(
                 recommended = cards,
                 newSites = cards,
-                onSettingsClick = navToSettings,
+                mapPins = mapPins,
                 onCampsiteClick = navToCampsite,
                 onSearch = navToSearch,
                 onFilterClick = onSearchFilterClicked,
@@ -115,7 +127,9 @@ fun NavGraphBuilder.exploreGraph(
                 initialQuery = route.query,
                 initialShowFilter = route.openFilter,
                 initialShowHistory = route.openHistory,
-                results = toCardList(searchModel.visibleCampsites, searchModel),
+                results = remember(searchModel.visibleCampsites) {
+                    toCardList(searchModel.visibleCampsites, searchModel)
+                },
                 onSearch = { query, filters ->
                     searchController.search(query, filters)
                 },
@@ -143,7 +157,8 @@ fun NavGraphBuilder.exploreGraph(
                 controller = scannerController,
                 onOpenCampsite = { campsite ->
                     navToCampDetails(route.role, campsite.id)
-                }
+                },
+                cameraRefused = cameraRefused
             )
         }
     }

@@ -178,25 +178,40 @@ class NotificationControllerTest {
         Assert.assertTrue(records.all { it.reservationId == "entry1" })
     }
 
-    /** The party that caused an event is never told about it, and the record names the cause. */
+
     @Test
-    fun cancellation_and_rejection_reach_only_the_other_party() {
+    fun cancellation_reaches_both_parties_but_rejection_reaches_only_the_other_party() {
         val reservation = reservedByentrant("owner1", "entrant1")
 
+        // US 01.07.02: cancellation notifies both the owner and entrant.
         repo.forgetSaved()
         controller.notify(NotificationIntent.ReservationCancelled(reservation))
-        val cancelled = repo.saved.values.single()
-        Assert.assertEquals("owner1", cancelled.recipientId)
-        Assert.assertEquals("entrant1", cancelled.senderId)
-        Assert.assertTrue(cancelled.type == NotificationType.CANCELLATION)
 
+        val cancelled = repo.saved.values.toList()
+
+        Assert.assertEquals(2, cancelled.size)
+        Assert.assertEquals(
+            setOf("owner1", "entrant1"),
+            cancelled.map { it.recipientId }.toSet()
+        )
+        Assert.assertTrue(
+            cancelled.all { it.senderId == "entrant1" }
+        )
+        Assert.assertTrue(
+            cancelled.all { it.type == NotificationType.CANCELLATION }
+        )
+
+        // Rejection still notifies only the entrant.
         repo.forgetSaved()
         controller.notify(NotificationIntent.ReservationRejected(reservation))
+
         val rejected = repo.saved.values.single()
+
         Assert.assertEquals("entrant1", rejected.recipientId)
         Assert.assertEquals("owner1", rejected.senderId)
-        Assert.assertTrue(rejected.type == NotificationType.REJECTION)
+        Assert.assertEquals(NotificationType.REJECTION, rejected.type)
     }
+
 
     /** An owner who is also their own entrant is told once, not twice about one event. */
     @Test

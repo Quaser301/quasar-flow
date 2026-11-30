@@ -115,6 +115,22 @@ class FirestoreMessageRepository(
     }
 
     /**
+     * Reads every message once. Used by the admin's message log.
+     */
+    override fun readAll(
+        onSuccess: (List<Message>) -> Unit,
+        onError: (Exception) -> Unit
+    ) {
+        collection.get()
+            .addOnSuccessListener { snapshot ->
+                onSuccess(snapshot.toObjects(Message::class.java))
+            }
+            .addOnFailureListener { error ->
+                onError(error)
+            }
+    }
+
+    /**
      * Marks the specified messages as READ.
      *
      * Uses batches so multiple messages can be updated together.

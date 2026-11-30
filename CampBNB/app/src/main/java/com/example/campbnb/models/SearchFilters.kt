@@ -24,7 +24,12 @@ data class SearchFilters(
     val guests: Int? = null
 ) {
 
-    /** How many of the filters are set. */
+    /**
+     * How many filters are set: [location] when it is not blank, [startDate] when it is not
+     * empty, [guests] when it is not null. [endDate] is not counted on its own — a date
+     * filter is only a filter once its first date is given, and the search screen always
+     * sets both dates together.
+     */
     fun activeCount(): Int {
         var count = 0
         if (location.isNotBlank()) {

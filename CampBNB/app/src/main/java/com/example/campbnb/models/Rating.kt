@@ -28,9 +28,9 @@ class Rating (
     }
 
     companion object {
-        /** The document id for this lottery and user. */
-        fun makeId(lotteryId: String, userId: String): String {
-            return lotteryId + "_" + userId
+        /** The document id for this campsite and user. */
+        fun makeId(campsiteId: String, userId: String): String {
+            return campsiteId + "_" + userId
         }
     }
 }

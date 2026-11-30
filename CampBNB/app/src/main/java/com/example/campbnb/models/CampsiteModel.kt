@@ -16,10 +16,20 @@ class CampsiteModel : ObservableModel<CampsiteModel>() {
     var statusMessage: String = ""
         private set
 
+    /** The ids of the campsites the signed-in user has finished a stay at. */
+    var stayedCampsiteIds: Set<String> = emptySet()
+        private set
+
     var ownerId: String = ""
         private set
 
     var ownedCampsites: List<Campsite> = emptyList()
+        private set
+
+    // Why the owner's own list could not be read. It is kept apart from statusMessage on
+    // purpose: that one carries what an ACTION answered (a rating, a review), and a message
+    // set while the owner was on another screen would otherwise read as a missing list.
+    var listReadFailure: String = ""
         private set
 
     /** Stores every campsite and shows all of them. */
@@ -44,6 +54,16 @@ class CampsiteModel : ObservableModel<CampsiteModel>() {
     fun setRatings(list: List<Rating>) {
         ratings = list
         notifyViews()
+    }
+
+    fun setStayedCampsites(ids: Set<String>) {
+        stayedCampsiteIds = ids
+        notifyViews()
+    }
+
+    /** True if the signed-in user has finished a stay at this campsite, so they may rate and review it. */
+    fun hasStayed(campsiteId: String): Boolean {
+        return stayedCampsiteIds.contains(campsiteId)
     }
 
     fun setStatusMessage(message: String) {
@@ -112,6 +132,14 @@ class CampsiteModel : ObservableModel<CampsiteModel>() {
     /** Stores the campsites that belong to the signed-in owner (US 02.03.01). */
     fun setOwnedCampsites(list: List<Campsite>) {
         ownedCampsites = list
+        // A list that arrived answers the reason an earlier read gave for not arriving.
+        listReadFailure = ""
+        notifyViews()
+    }
+
+    /** Records why the owner's list could not be read, so the list screen can say so. */
+    fun setListReadFailure(reason: String) {
+        listReadFailure = reason
         notifyViews()
     }
 }

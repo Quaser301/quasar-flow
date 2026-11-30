@@ -8,6 +8,11 @@
 
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
+    <!-- for location services (WOW Factor)-->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- Modern targets keep the shared Downloads path writable because the
         application below requests raw external access, which is what makes
         writing there allowed beyond API 28. -->
@@ -34,6 +39,29 @@
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- A CampBNB code's text is a URI in this app's own scheme: the text
+                names CampBNB and the campsite the code opens and nothing else, so
+                the scheme IS the code's prefix. Registering it is what
+                lets the phone's own camera open a code's link and hand this app the
+                text back. Both spellings are registered because a launcher is free to
+                normalise a scheme's case either way, and MainActivity reads the code
+                text case-free, so the match must not depend on which way it chose. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="campbnb" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="CAMPBNB" />
             </intent-filter>
         </activity>
     </application>

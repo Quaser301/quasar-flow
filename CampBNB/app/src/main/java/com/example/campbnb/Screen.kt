@@ -1,6 +1,8 @@
 package com.example.campbnb
 
+import com.example.campbnb.controller.ReservationFilter
 import com.example.campbnb.ui.components.UserRole
+import com.example.campbnb.ui.screens.ReservationsTab
 import kotlinx.serialization.Serializable
 import com.example.campbnb.ui.shared.AppViewModificationIsValidForCurrentWindowChecker
 import com.example.campbnb.viewModels.AppView
@@ -63,9 +65,6 @@ sealed interface Screen {
     data object Role: Screen
 
     @Serializable
-    data class Settings(val role: UserRole): Screen
-
-    @Serializable
     data class Search(
         val role: UserRole,
         val query: String = "",
@@ -79,7 +78,9 @@ sealed interface Screen {
 
     // the screen where a Campsite Owner views reservations.
     @Serializable
-    data object Reservations : Screen
+    data class Reservations(
+        val initialFilter: ReservationFilter = ReservationFilter.ACTIVE
+    ) : Screen
 
     @Serializable
     data class CampsiteDetails(val role: UserRole, val campsiteId: String) : Screen
@@ -99,7 +100,9 @@ sealed interface Screen {
     data object Explore : Screen
 
     @Serializable
-    data object Bookings : Screen
+    data class Bookings(
+        val initialTab: ReservationsTab = ReservationsTab.ACTIVE
+    ) : Screen
 
     @Serializable
     data object Inbox : Screen
@@ -110,8 +113,9 @@ sealed interface Screen {
     @Serializable
     data object MyCampsites : Screen
 
+    // the admin's log of every message owners sent to entrants (US 03.12.01).
     @Serializable
-    data object Reports : Screen
+    data object AdminMessages : Screen
 
     @Serializable
     data object Flagged : Screen
@@ -131,11 +135,6 @@ sealed interface Screen {
     data object Notifications : Screen
 
     @Serializable
-    // The typed destination a tapped RESERVATION-type notice opens — the typed twin of
-    // the NotificationRoutes.RESERVATIONS route text (notifications.md pairs the two).
-    data object NotifReservations : Screen
-
-    @Serializable
     data class BookingEntry(val lotteryID: String) : Screen
 
     @Serializable
@@ -143,7 +142,4 @@ sealed interface Screen {
 
     @Serializable
     data class QrLinkRoute(val campsiteID:String) : Screen
-
-    @Serializable
-    data object OldQRCode : Screen
 }

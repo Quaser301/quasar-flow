@@ -41,26 +41,25 @@ data class HomeTab(val label: String, val destination: Screen)
 fun tabsFor(role: UserRole): List<HomeTab> = when (role) {
     UserRole.CAMPER -> listOf(
         HomeTab("Explore", Screen.Explore),
-        HomeTab("Messages", Screen.Messages),
-        HomeTab("Bookings", Screen.Bookings),
-        HomeTab("Reservations", Screen.Reservations),
+        HomeTab("Reservations", Screen.Bookings()),
         HomeTab("Inbox", Screen.Inbox),
         HomeTab("Profile", Screen.Profile)
     )
     UserRole.OWNER -> listOf(
         HomeTab("Explore", Screen.Explore),
-        HomeTab("Messages", Screen.Messages),
         HomeTab("My Campsites", Screen.MyCampsites),
         HomeTab("Inbox", Screen.Inbox),
         HomeTab("Profile", Screen.Profile)
     )
+    // An admin acts as an owner, so their bar carries their own Profile alongside the
+    // admin's own views.
     UserRole.ADMIN -> listOf(
         HomeTab("Explore", Screen.Explore),
-        HomeTab("Messages", Screen.Messages),
-        HomeTab("Reports", Screen.Reports),
+        HomeTab("Message Logs", Screen.AdminMessages),
         HomeTab("Images", Screen.AdminImages),
         HomeTab("Profiles", Screen.AdminProfileView),
-        HomeTab("Notifications", Screen.AdminNotificationView)
+        HomeTab("Notification Logs", Screen.AdminNotificationView),
+        HomeTab("Profile", Screen.Profile)
     )
 }
 
@@ -162,12 +161,20 @@ fun RoleBottomBar(
             // names a screen with its class name plus a slash-separated tail, and
             // routePrefixOf below derives that name from the tab's own screen object,
             // so nothing about a screen is spelled out here.
-            val routePrefix = routePrefixOf(tab.destination)
+            // The name a tab answers with is fixed by the tab's own screen object, so it
+            // is derived once per tab rather than on every frame the bar draws.
+            val routePrefix = remember(tab.destination) {
+                routePrefixOf(tab.destination)
+            }
             val isSelected = currentDestination?.hierarchy?.any { dest ->
                 dest.route == routePrefix || dest.route?.startsWith("$routePrefix/") == true
             } == true
 
-            NavCircle(tab.label, selected = isSelected) { onSelect(tab) }
+            NavCircle(
+                tab.label,
+                selected = isSelected,
+                edgeDp = navCircleEdgeDp(tabs.size)
+            ) { onSelect(tab) }
         }
     }
 }
@@ -198,17 +205,25 @@ fun RoleBottomBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         tabs.forEachIndexed { index, tab ->
-            NavCircle(tab.label, selected = index == selectedIndex) { onSelect(tab.destination) }
+            NavCircle(
+                tab.label,
+                selected = index == selectedIndex,
+                edgeDp = navCircleEdgeDp(tabs.size)
+            ) { onSelect(tab.destination) }
         }
     }
 }
 
 
+// A bar that names more than six tabs draws its circles smaller: at the default size
+// eight of them no longer fit across the page and the last tabs are clipped out.
+private fun navCircleEdgeDp(tabCount: Int): Float = if (tabCount > 6) 40f else 52f
+
 @Composable
-private fun NavCircle(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun NavCircle(label: String, selected: Boolean, edgeDp: Float = 52f, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(52.dp)
+            .size(edgeDp.dp)
             .clip(CircleShape)
             .background(if (selected) Color.White else FieldGrey)
             .testTag("home_tab")

@@ -41,6 +41,12 @@ import com.example.campbnb.data.NoFileDownloadWriter
 import com.example.campbnb.data.FileDownloadWriter
 import com.example.campbnb.models.QRCode
 import com.example.campbnb.models.qrImageFileBytes
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.example.campbnb.R
+import com.example.campbnb.notifications.NotificationChannels
+import com.example.campbnb.notifications.NotificationPermission
 // Prompted Claude Sonnet 5.5 to build this screen the same way as LotteryMonitorActivity,
 // but listing the owner's campsites (US 02.03.01).
 
@@ -62,6 +68,8 @@ import com.example.campbnb.models.qrImageFileBytes
  *   QR code file; a screen without one keeps the button inert-safe through the default.
  * @property appViewSettings The live app view setting.
  * @property deviceID The device id, used as the owner id when none is given.
+ * @property campsiteRepository The shared campsite boundary; the screen reads every
+ *   campsite through it, so it never builds its own.
  */
 class CampsiteMonitorActivity(
     val goHome: () -> Unit,
@@ -71,7 +79,8 @@ class CampsiteMonitorActivity(
     val goToEditCampsite: (Campsite) -> Unit,
     val fileDownloadWriter: FileDownloadWriter = NoFileDownloadWriter(),
     val appViewSettings: AppViewSetting,
-    val deviceID: String
+    val deviceID: String,
+    val campsiteRepository: CampsiteRepository
 ) : ViewObserver<CampsiteModel> {
 
     // Required by ViewObserver. The screen redraws through observeModel(), so there is
@@ -86,6 +95,8 @@ class CampsiteMonitorActivity(
         ownerId: String = ""
     ) {
         observeModel(model)
+        // The device context, so a saved file can raise a real notification.
+        val deviceContext = LocalContext.current
         var campsiteToDelete by remember {
             mutableStateOf<Campsite?>(null)
         }
@@ -98,7 +109,7 @@ class CampsiteMonitorActivity(
             mutableStateOf("")
         }
 
-        val repository = remember { CampsiteRepository() }
+        val repository = campsiteRepository
         AppViewModificationIsValidForCurrentWindowChecker(
             goHome,
             appViewSettings,
@@ -158,8 +169,15 @@ class CampsiteMonitorActivity(
                 text = qrDownloadError,
                 color = MaterialTheme.colorScheme.error)
             }
+            // A list that could not be pulled says so; the words below describe an owner
+            // who has nothing registered, not a read that failed.
+            if (model.listReadFailure.isNotBlank()) {
+                Text(
+                text = model.listReadFailure,
+                color = MaterialTheme.colorScheme.error)
+            }
 
-            if (campsites.isEmpty()) {
+            if (campsites.isEmpty() && model.listReadFailure.isBlank()) {
                 Text(
                     text = "You have not registered any campsites yet.",
                     modifier = Modifier.padding(16.dp)
@@ -242,6 +260,10 @@ class CampsiteMonitorActivity(
                                     ) { result ->
                                         if (result.isSuccess) {
                                             qrDownloadError = ""
+                                            // The saved file is announced on the device
+                                            // itself, so the owner hears about it without
+                                            // watching the screen.
+                                            notifySavedCode(deviceContext, code.fileName())
                                         } else {
                                             qrDownloadError = "Could not save ${campsite.campName}'s QR code file"
                                         }
@@ -313,4 +335,20 @@ class CampsiteMonitorActivity(
             )
         }
     }
+}
+/**
+ * Raises a real device notification for a saved QR code file, on the app's general
+ * channel. The file itself is the record; this only tells the owner it is there,
+ * so the notice carries no route back into the app.
+ */
+private fun notifySavedCode(context: android.content.Context, fileName: String) {
+    if (!NotificationPermission.isGranted(context)) return
+
+    val banner = NotificationCompat.Builder(context, NotificationChannels.GENERAL)
+        .setSmallIcon(R.drawable.ic_stat_campsite)
+        .setContentTitle("QR code saved")
+        .setContentText("Saved $fileName to your Downloads folder")
+        .setAutoCancel(true)
+        .build()
+    NotificationManagerCompat.from(context).notify(fileName.hashCode(), banner)
 }

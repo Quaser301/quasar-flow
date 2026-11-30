@@ -19,6 +19,7 @@ import org.junit.Test
 /** In-memory repository for the UI test; never touches Firebase. */
 class FakeRatingsForUi : CampsiteRepository() {
     val saved = mutableMapOf<String, Rating>()
+    var stayedIds = setOf("c1")
 
     override fun getAll(onSuccess: (List<Campsite>) -> Unit, onFailure: (Exception) -> Unit) {
         onSuccess(emptyList())
@@ -26,6 +27,14 @@ class FakeRatingsForUi : CampsiteRepository() {
 
     override fun getAllRatings(onSuccess: (List<Rating>) -> Unit, onFailure: (Exception) -> Unit) {
         onSuccess(saved.values.toList())
+    }
+
+    override fun getStayedCampsiteIds(
+        userId: String,
+        onSuccess: (Set<String>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        onSuccess(stayedIds)
     }
 
     override fun saveRating(rating: Rating, onComplete: (Result<Exception?>) -> Unit) {
@@ -97,5 +106,21 @@ class CampsiteRatingSectionTest {
         composeRule.waitForIdle()
         assertEquals(0, repo.saved.size)
         composeRule.onNodeWithText("Tap a star rating first, then post your review").assertIsDisplayed()
+    }
+
+    @Test
+    fun aGuestWithNoStay_seesTheNoteAndNoRatingControls() {
+        val model = CampsiteModel()
+        val repo = FakeRatingsForUi()
+        repo.stayedIds = emptySet()
+        val controller = CampsiteController(model, repo)
+        composeRule.setContent {
+            CampsiteRatingSection(model, controller, "c1", "u1", "Sam")
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rating_locked").assertIsDisplayed()
+        composeRule.onNodeWithTag("star_4").assertDoesNotExist()
+        composeRule.onNodeWithTag("review_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("post_review").assertDoesNotExist()
     }
 }

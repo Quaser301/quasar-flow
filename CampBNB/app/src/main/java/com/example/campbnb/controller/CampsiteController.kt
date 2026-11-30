@@ -35,10 +35,20 @@ class CampsiteController (
     }
 
     /**
-     * Shows only the campsites whose name, location or a tag contains [query] (ignoring case)
-     * and that hold at least [guests] people. Blank text or null guests means no filter
-     * (US 01.01.01, 01.01.03).
+     * Loads the campsites this user has finished a stay at. Only those campsites can be rated
+     * or reviewed by them (US 01.13.01, 01.13.02).
      */
+    fun loadStays(userId: String) {
+        if (userId.isBlank()) {
+            return
+        }
+        repo.getStayedCampsiteIds(
+            userId,
+            onSuccess = { ids -> model.setStayedCampsites(ids) },
+            onFailure = { error -> model.setStatusMessage("Could not check your stays: " + error.message) }
+        )
+    }
+
     /**
      * Shows only the campsites that match [query] (name, location or a tag) and every filter
      * set in [filters] (US 01.01.01, 01.01.02, 01.01.03).
@@ -57,7 +67,10 @@ class CampsiteController (
         model.setVisibleCampsites(results)
     }
 
-    /** Kept so existing callers and tests still compile. */
+    /**
+     * Kept so existing callers and tests still compile: the text search above, filtered only
+     * by how many people the campsite must hold. Blank text or null guests means no filter.
+     */
     fun search(query: String, guests: Int?) {
         search(query, SearchFilters(guests = guests))
     }
@@ -151,7 +164,8 @@ class CampsiteController (
 
     /**
      * Saves a 1-5 star rating; rating again replaces the old one (US 01.13.01). The review
-     * the user already wrote stays attached to the new rating.
+     * the user already wrote stays attached to the new rating. The user must have completed a
+     * stay at the campsite.
      *
      * @param userName The name shown beside the rating on the reviews screen. If blank, the
      * name saved with the user's earlier rating (if any) is kept.
@@ -159,6 +173,10 @@ class CampsiteController (
     fun saveRating(campsiteId: String, userId: String, stars: Int, userName: String = "") {
         if (userId.isBlank()) {
             model.setStatusMessage("Please sign in before rating")
+            return
+        }
+        if (!model.hasStayed(campsiteId)) {
+            model.setStatusMessage(STAY_REQUIRED_MESSAGE)
             return
         }
         if (stars < 1 || stars > 5) {
@@ -190,8 +208,8 @@ class CampsiteController (
 
     /**
      * Posts the written review attached to the user's star rating of a campsite, or replaces
-     * their earlier review (US 01.13.02). The user must have rated the campsite first, because
-     * the rating and the review are saved together.
+     * their earlier review (US 01.13.02). The user must have completed a stay at the campsite,
+     * and must have rated it first, because the rating and the review are saved together.
      *
      * @param userName The name shown beside the review on the reviews screen.
      * @param text The review. Blank text is refused; surrounding spaces are removed.
@@ -199,6 +217,10 @@ class CampsiteController (
     fun saveReview(campsiteId: String, userId: String, userName: String, text: String) {
         if (userId.isBlank()) {
             model.setStatusMessage("Please sign in before posting a review")
+            return
+        }
+        if (!model.hasStayed(campsiteId)) {
+            model.setStatusMessage(STAY_REQUIRED_MESSAGE)
             return
         }
         val earlier = model.findRating(campsiteId, userId)
@@ -377,18 +399,16 @@ class CampsiteController (
 
     /**
      * Makes the text of a QR code to print at a registered campsite (US 01.12.01): the
-     * code names [campsiteId] and stops working at [stopsAtMillis], where the reserved 0
-     * (January 1, 1970) keeps it working forever. The result is printable text, not a
-     * stored record: a code means what it says, so nothing has to remember it. Only a
-     * registered campsite gets a code, so the id is checked against the store first.
+     * code names [campsiteId] and nothing else. A code carries no expiry, so it works at
+     * every time and there is nothing to keep it current. The result is printable text,
+     * not a stored record: a code means what it says, so nothing has to remember it. Only
+     * a registered campsite gets a code, so the id is checked against the store first.
      *
      * @param campsiteId The campsite to make a code for.
-     * @param stopsAtMillis When the code should stop working; 0 means never.
      * @param onPayload Called with the text to print, once the store confirms it.
      */
     fun makeQrCode(
         campsiteId: String,
-        stopsAtMillis: Long = 0,
         onPayload: (String) -> Unit = {}
     ) {
         if (campsiteId.isBlank()) {
@@ -402,7 +422,7 @@ class CampsiteController (
                     model.setStatusMessage("That campsite is not registered yet")
                 } else {
                     model.setStatusMessage("QR code made for that campsite")
-                    onPayload(QRCode(campsiteId, stopsAtMillis).payload())
+                    onPayload(QRCode(campsiteId = campsiteId).payload())
                 }
             },
             onFailure = { error ->
@@ -412,36 +432,27 @@ class CampsiteController (
     }
 
     /**
-     * Opens the campsite a scanned QR code names, while the code still works (US 01.12.01).
-     * The code text carries its own campsite and stop-working moment, so the scan needs no
-     * lookup to decide whether it is stale: [onExpired] reports a code that stopped working,
-     * [onUnreadable] reports text that is not usable code text or names a campsite that is
-     * not registered, and [onOpened] receives the campsite a working code names, with the
-     * model selecting it so a details page can open right away. Exactly one of the three
-     * runs, except when the store fails and only the model's status message reports.
+     * Opens the campsite a scanned QR code names (US 01.12.01). The code text carries its
+     * own campsite and nothing else, so the scan needs no clock and no lookup to decide
+     * whether the code is stale: a code works at every time. [onUnreadable] reports text
+     * that is not usable code text or names a campsite that is not registered, and
+     * [onOpened] receives the campsite a code names, with the model selecting it so a
+     * details page can open right away. Exactly one of the two runs, except when the
+     * store fails and only the model's status message reports.
      *
      * @param payload The text read from the scanned code.
-     * @param onOpened Called with the campsite the working code names.
-     * @param onExpired Called with the code that stopped working.
+     * @param onOpened Called with the campsite the code names.
      * @param onUnreadable Called with the text that names nothing usable.
-     * @param clock The moment the code is read, injectable so scans test at any time.
      */
     fun scanQr(
         payload: String,
         onOpened: (Campsite) -> Unit,
-        onExpired: (QRCode) -> Unit,
-        onUnreadable: (String) -> Unit,
-        clock: () -> Long = { System.currentTimeMillis() }
+        onUnreadable: (String) -> Unit
     ) {
         val code = qrCodeOfScannedText(payload)
         if (code == null) {
             model.setStatusMessage("That text is not CampBNB code text")
             onUnreadable(payload)
-            return
-        }
-        if (!code.isValidAt(clock())) {
-            model.setStatusMessage("That code stopped working")
-            onExpired(code)
             return
         }
         repo.getAll(
@@ -467,12 +478,13 @@ class CampsiteController (
         repo.getByOwner(
             ownerId,
             onSuccess = { campsites -> model.setOwnedCampsites(campsites) },
-            onFailure = { error -> model.setStatusMessage("Could not load your campsites: " + error.message) }
+            onFailure = { error -> model.setListReadFailure("Could not load your campsites: " + error.message) }
         )
     }
 
     companion object {
         /** The longest review allowed, so a review card stays a sensible size. */
         const val MAX_REVIEW_LENGTH = 500
+        const val STAY_REQUIRED_MESSAGE = "Only guests who have stayed at this campsite can rate or review it"
     }
 }

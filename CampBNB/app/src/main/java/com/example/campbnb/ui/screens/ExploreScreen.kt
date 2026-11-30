@@ -48,6 +48,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.example.campbnb.models.MapPin
+import com.example.campbnb.ui.map.CampsiteMapScreen
 
 /**
  * What a campsite card in the Explore grid needs to show.
@@ -86,15 +88,14 @@ private val StarEmpty = Color(0xFFD9D9D9)
 
 /**
  * The Explore page, which is also the home page. It is identical for campers, owners and
- * admins: a search bar and Settings button, a map, and one horizontally scrolling grid of
- * campsite cards (two cards tall) that holds the recommended and the new campsites together.
+ * admins: a search bar, a map, and one horizontally scrolling grid of campsite cards (two
+ * cards tall) that holds the recommended and the new campsites together.
  *
  * Only the bottom bar around it depends on the user's role (see [HomeScreen]).
  *
  * @param recommended Cards for the recommended campsites.
  * @param newSites Cards for the new campsites. A campsite that is in both lists shows once.
  * @param onCampsiteClick Called when a campsite card is tapped.
- * @param onSettingsClick Called when the Settings circle is tapped.
  * @param onMenuClick Called when the hamburger icon is tapped.
  * @param onFilterClick Called when "Filter" is chosen from the hamburger menu. Opens the
  * Search page with its filter panel showing (US 01.01.02).
@@ -111,17 +112,33 @@ fun ExploreScreen(
     recommended: List<CampsiteCardData> = placeholderCards,
     newSites: List<CampsiteCardData> = placeholderCards,
     onCampsiteClick: (CampsiteCardData) -> Unit = {},
-    onSettingsClick: () -> Unit = {},
     onMenuClick: () -> Unit = {},
     onFilterClick: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenQr: () -> Unit = {},
-    onSearch: (String) -> Unit = {}
+    onSearch: (String) -> Unit = {},
+    mapPins: List<MapPin> = emptyList()
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
 
     val cards = combineCards(recommended, newSites)
+
+    var showMap by rememberSaveable { mutableStateOf(false) }
+    if (showMap) {
+        CampsiteMapScreen(
+            pins = mapPins,
+            focusId = null,
+            onClose = { showMap = false },
+            onOpenCampsite = { id ->
+                val card = cards.firstOrNull { it.id == id }
+                if (card != null) {
+                    onCampsiteClick(card)
+                }
+            }
+        )
+        return
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -171,11 +188,9 @@ fun ExploreScreen(
                         )
                     }
                 )
-
-                SettingsButton(onSettingsClick)
             }
         }
-        item { MapPlaceholder() }
+        item { MapPlaceholder(onClick = { showMap = true }) }
         item { CampsiteGrid("Discover campsites", cards, onCampsiteClick) }
     }
 }
@@ -263,32 +278,15 @@ fun CampSearchBar(
 }
 
 @Composable
-private fun SettingsButton(onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(SoftGreen)
-            .testTag("settings_open")
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text("Settings", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = ButtonEnd)
-    }
-}
-
-/**
- * Stand-in for the map: a soft green panel with faint grid lines and a pin.
- * Swap for Google Maps Compose when you're ready.
- */
-@Composable
-private fun MapPlaceholder() {
+private fun MapPlaceholder(onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(190.dp)
             .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick)
+            .testTag("explore_map_open")
             .background(Brush.verticalGradient(listOf(MapTop, MapBottom))),
         contentAlignment = Alignment.Center
     ) {
@@ -326,7 +324,7 @@ private fun MapPlaceholder() {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Text("Map", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ButtonEnd)
+            Text("View campsites on map", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ButtonEnd)
         }
     }
 }

@@ -11,7 +11,9 @@ import com.example.campbnb.models.Campsite
  * [com.example.campbnb.controller.ReservationController].
  *
  * Commands:
- *  - [getOpenDates]: The owner's available dates for a campsite, minus blocked and past dates.
+ *  - [getOpenDates]: The campsite's own available dates, minus blocked and past dates.
+ *  - [getOpenDatesForLottery]: The dates a lottery winner may choose from at one of its campsites.
+ *  - [getCampsite]: Looks up one campsite, for checks like who owns it.
  *
  * @property campsites Read access to campsites and their availability settings.
  * @author Zino
@@ -57,5 +59,60 @@ class Availability(private val campsites: QueryEngine<Campsite>) {
             }
             onSuccess(open)
         }, onFailure = onFailure)
+    }
+
+    /**
+     * Gets the dates a lottery winner may choose from at a campsite, before subtracting
+     * existing reservations.
+     *
+     * The open dates are the lottery's available range, minus the lottery's blocked dates,
+     * minus any dates blocked on the campsite itself, minus anything in the past or not after
+     * the booking period. Empty if the lottery doesn't cover the campsite or has no range.
+     *
+     * @param lottery The lottery the entrant won, already loaded by the caller.
+     * @param campsiteId The campsite they want to reserve. Must be one of the lottery's campsites.
+     * @param onSuccess Receives the open dates as yyyy-MM-dd strings.
+     * @param onFailure Receives any Firestore error, or a parse error if a stored date is malformed.
+     */
+    fun getOpenDatesForLottery(
+        lottery: Lottery,
+        campsiteId: String,
+        onSuccess: (Set<String>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        if (campsiteId !in lottery.campsiteIds ||
+            lottery.availableStartDate.isEmpty() ||
+            lottery.availableEndDate.isEmpty()
+        ) {
+            onSuccess(emptySet())
+            return
+        }
+
+        campsites.getById(campsiteId, onSuccess = { campsite ->
+            val open = try {
+                val today = DateUtils.today()
+                val bookingEndDate = DateUtils.utcDate(lottery.bookingEnd)
+                val blocked = lottery.blockedDates.toSet() + campsite?.blockedDates.orEmpty()
+                DateUtils.datesBetween(lottery.availableStartDate, lottery.availableEndDate)
+                    .filter { it >= today && it > bookingEndDate && it !in blocked }
+                    .toSet()
+            } catch (e: Exception) {
+                onFailure(e)
+                return@getById
+            }
+            onSuccess(open)
+        }, onFailure = onFailure)
+    }
+
+    fun getCampsite(
+        campsiteId: String,
+        onSuccess: (Campsite?) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        campsites.getById(
+            id = campsiteId,
+            onSuccess = onSuccess,
+            onFailure = onFailure
+        )
     }
 }
