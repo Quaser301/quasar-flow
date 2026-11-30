@@ -70,7 +70,7 @@ private val Danger = Color(0xFFB3261E)
 
 /** The three sections of the entrant's Reservations tab (US 01.07.01). */
 @Serializable
-enum class ReservationsTab { ACTIVE, LOTTERY, PAST }
+enum class ReservationsTab { LOTTERY, ACTIVE, PAST }
 
 /**
  * The entrant's Reservations tab (US 01.07.01), one screen for everything they have booked.
@@ -168,6 +168,32 @@ private fun ReservationsList(
             Spacer(Modifier.height(16.dp))
 
             when (selectedTab) {
+                // First slot: everything not yet confirmed. Waiting for the draw, won and
+                // waiting for your answer, and accepted but dates not chosen yet.
+                ReservationsTab.LOTTERY ->
+                    if (lottery.isEmpty()) {
+                        EmptyState(
+                            "No lottery entries",
+                            "Lotteries you join, and wins waiting for your answer, appear here."
+                        )
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)
+                        ) {
+                            items(lottery, key = { it.id }) { entry ->
+                                LotteryCard(
+                                    entry = entry,
+                                    onAccept = { onAcceptWin(entry) },
+                                    onDecline = { onDeclineWin(entry) },
+                                    onSelectDates = { onSelectDates(entry) },
+                                    onMessage = { onMessageOwner(entry.id) }
+                                )
+                            }
+                        }
+                    }
+
+                // Only confirmed reservations: a reservation exists once the dates are booked.
                 ReservationsTab.ACTIVE ->
                     if (active.isEmpty()) {
                         EmptyState(
@@ -207,29 +233,6 @@ private fun ReservationsList(
                             }
                         }
                     }
-
-                ReservationsTab.LOTTERY ->
-                    if (lottery.isEmpty()) {
-                        EmptyState(
-                            "No lottery entries",
-                            "Lotteries you join, and wins waiting for your answer, appear here."
-                        )
-                    } else {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)
-                        ) {
-                            items(lottery, key = { it.id }) { entry ->
-                                LotteryCard(
-                                    entry = entry,
-                                    onAccept = { onAcceptWin(entry) },
-                                    onDecline = { onDeclineWin(entry) },
-                                    onSelectDates = { onSelectDates(entry) },
-                                    onMessage = { onMessageOwner(entry.id) }
-                                )
-                            }
-                        }
-                    }
             }
         }
     }
@@ -245,8 +248,8 @@ private fun SegmentedTabs(selected: ReservationsTab, onSelected: (ReservationsTa
             .padding(4.dp)
     ) {
         listOf(
-            ReservationsTab.ACTIVE to "Active",
             ReservationsTab.LOTTERY to "Lottery",
+            ReservationsTab.ACTIVE to "Active",
             ReservationsTab.PAST to "Past"
         ).forEach { (tab, label) ->
             val on = tab == selected

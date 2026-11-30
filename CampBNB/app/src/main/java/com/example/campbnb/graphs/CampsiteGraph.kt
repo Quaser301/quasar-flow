@@ -71,6 +71,7 @@ import com.example.campbnb.models.campsitesToMapPins
  * @param onOpenMyCampsites Opens the owner's campsite list.
  * @param onOpenLotteries Opens the owner's lottery list.
  * @param onOpenReservations Opens the reservations view.
+ * @param onOpenWaitlists Opens the owner's Waitlists view.
  * @param onCampsiteDetailsClicked A details screen's tab was selected: go home naming
  *     the tab by the Screen its content shows.
  * @param campsiteRepo The shared campsite storage boundary.
@@ -91,6 +92,7 @@ fun NavGraphBuilder.campsiteGraph(
     onOpenMyCampsites: () -> Unit,
     onOpenLotteries: () -> Unit,
     onOpenReservations: () -> Unit,
+    onOpenWaitlists: () -> Unit,
     onOpenCampsiteReg: () -> Unit,
     onOpenCampsiteDetails: (role: UserRole, id: String) -> Unit,
     onOpenCampsiteEdit: (id: String) -> Unit,
@@ -104,7 +106,7 @@ fun NavGraphBuilder.campsiteGraph(
 ) {
     navigation<NavGraphNodes.CampsiteGraph>(startDestination = Screen.MyCampsites) {
         composable<Screen.MyCampsites> {
-            MyCampsitesTab(onOpenMyCampsites, onOpenLotteries, onOpenReservations)
+            MyCampsitesTab(onOpenMyCampsites, onOpenLotteries, onOpenReservations, onOpenWaitlists)
         }
 
         composable<Screen.CampsiteRegistration> {

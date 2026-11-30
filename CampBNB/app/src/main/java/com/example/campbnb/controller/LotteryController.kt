@@ -14,6 +14,8 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import com.example.campbnb.models.LotteryEntryStatus
+import com.example.campbnb.models.CampsiteWaitlist
+import com.example.campbnb.models.groupWaitlistsByCampsite
 
 private val DAY_MILLIS = 24L * 60L * 60L * 1000L
 
@@ -856,6 +858,89 @@ class LotteryController(
             lotteryId = lotteryId,
             onSuccess = { entries -> onResult(entries) },
             onFailure = { onResult(emptyList()) }
+        )
+    }
+
+    /**
+     * Reads the waitlists of every campsite the owner's lotteries cover, regrouped by
+     * campsite, for the owner's "Waitlists" view. Only campsites with at least
+     * one entrant are returned. A failed read answers with an empty list.
+     *
+     * @param ownerId The owner whose visible lotteries are read.
+     * @param onResult Called once with the campsites that have a waitlist, sorted by name.
+     */
+    fun loadCampsiteWaitlists(ownerId: String, onResult: (List<CampsiteWaitlist>) -> Unit) {
+        repo.getAllLotteries(
+            onSuccess = { all ->
+                val mine = all.filter { it.visibleTo(ownerId) }
+                val entriesByLottery = mutableMapOf<String, List<WaitingListEntry>>()
+                var remaining = mine.size
+                fun oneDone() {
+                    remaining--
+                    if (remaining > 0) return
+                    repo.getAllCampsites(
+                        onSuccess = { campsites ->
+                            onResult(groupWaitlistsByCampsite(mine, entriesByLottery, campsites))
+                        },
+                        onFailure = { onResult(emptyList()) }
+                    )
+                }
+                if (mine.isEmpty()) {
+                    onResult(emptyList())
+                } else {
+                    mine.forEach { lottery ->
+                        repo.getEntries(
+                            lotteryId = lottery.id,
+                            onSuccess = { entries ->
+                                entriesByLottery[lottery.id] = entries
+                                oneDone()
+                            },
+                            onFailure = { oneDone() }
+                        )
+                    }
+                }
+            },
+            onFailure = { onResult(emptyList()) }
+        )
+    }
+
+    /**
+     * Sends the owner's manual notice to everyone waiting on one campsite.
+     *
+     * A blank subject or message is refused, as is an empty waitlist. The notice is handed to
+     * [NotificationController], which stores one in-app record per entrant and lets only the
+     * entrants whose notification settings allow it also get a push.
+     *
+     * @param ownerId The owner sending the notice.
+     * @param waitlist The campsite's waitlist to tell.
+     * @param title The subject line.
+     * @param message The body.
+     * @param onDone Called once; on success holds how many entrants were notified.
+     */
+    fun sendWaitlistNotification(
+        ownerId: String,
+        waitlist: CampsiteWaitlist,
+        title: String,
+        message: String,
+        onDone: (Result<Int>) -> Unit
+    ) {
+        if (title.isBlank() || message.isBlank()) {
+            onDone(Result.failure(IllegalArgumentException("A subject and a message are required")))
+            return
+        }
+        if (waitlist.lotteryIdByEntrant.isEmpty()) {
+            onDone(Result.failure(IllegalArgumentException("Nobody is on this waitlist")))
+            return
+        }
+        notifications.notify(
+            NotificationIntent.WaitlistNotice(
+                ownerId = ownerId,
+                campsiteName = waitlist.campsite.campName,
+                title = title,
+                message = message,
+                lotteryIdByEntrant = waitlist.lotteryIdByEntrant
+            ),
+            onDone
         )
     }
 }

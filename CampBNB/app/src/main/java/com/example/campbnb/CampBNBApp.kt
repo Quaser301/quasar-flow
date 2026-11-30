@@ -240,6 +240,9 @@ fun CampBnbApp(
         onOpenReservations = {
             nav.navigate(Screen.Reservations)
         },
+        onOpenWaitlists = {
+            nav.navigate(Screen.Waitlists)
+        },
         onOpenCampsiteReg = {
             nav.navigate(Screen.CampsiteRegistration)
         },
@@ -468,6 +471,12 @@ fun CampBnbApp(
             },
             onNavToWaitlist = {
                 nav.navigate(Screen.LotteryWaitlist)
+            },
+            onNavToCampsiteWaitlist = { campsiteId ->
+                nav.navigate(Screen.WaitlistDetails(campsiteId))
+            },
+            onNavToWaitlistNotify = { campsiteId ->
+                nav.navigate(Screen.WaitlistNotify(campsiteId))
             },
             onGoHome = {
                 nav.goHome(currentRole())
