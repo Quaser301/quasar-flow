@@ -1,6 +1,7 @@
 package com.example.campbnb.ui.screens
 
 import android.util.Patterns
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,10 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.sp
 import com.example.campbnb.data.NoNotificationPreferencesService
 import com.example.campbnb.data.NotificationPreferencesService
@@ -94,6 +98,9 @@ private const val DELETE_PHRASE = "DELETE"
  * in the round avatar, over the initials.
  * @param onImageChanged Called with the new picture as stored text after the user adds or
  * changes it, or with an empty string after they remove it. The caller saves it.
+ * @param notificationsEnabled False if the camper opted out of notifications (US 01.10.01).
+ * @param onNotificationsEnabledChange Called with the new choice when the camper flips the
+ * notifications switch. Null hides the switch.
  *
  * @author Zino
  */
@@ -115,11 +122,14 @@ fun ProfileScreen(
     viewSettings: AppViewSettingController,
     appSettings: AppSettingsService = NoAppSettingsService(),
     profileImage: String = "",
-    onImageChanged: (String) -> Unit = {}
+    onImageChanged: (String) -> Unit = {},
+    notificationsEnabled: Boolean = true,
+    onNotificationsEnabledChange: ((Boolean) -> Unit)? = null
 ) {
     // The app view switch keeps its own expansion state, so the Profile view holds a
     // display controller of its own rather than sharing the Settings screen's.
     val settingsDisplay = remember { SettingsDisplayController() }
+    val context = LocalContext.current
     var showPolicyDialog by remember { mutableStateOf(false) }
     var name by remember(initialName) { mutableStateOf(initialName) }
     var email by remember(initialEmail) { mutableStateOf(initialEmail) }
@@ -295,6 +305,41 @@ fun ProfileScreen(
             Spacer(Modifier.height(8.dp))
             if (role == UserRole.CAMPER) {
                 EntrantSettingsItems(settings = entrantSettings)
+                val pendingDelivery by entrantSettings.pendingDelivery.collectAsStateWithLifecycle()
+
+                // Update: disabled until a setting changes. Pressing it applies the change
+                // at once and saves it in the background (US 01.05.02).
+                Spacer(Modifier.height(8.dp))
+                GradientBarButton(
+                    text = "Update",
+                    enabled = pendingDelivery != null,
+                    onClick = {
+                        val toSave = entrantSettings.commitPending()
+                        notificationPreferences.setNotificationSettings(userIdForSettings, toSave) { result ->
+                            if (result.isFailure) {
+                                Toast.makeText(context, "Could not save settings", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("settings_update").fillMaxWidth()
+                )
+
+                // Opting out of notifications (US 01.10.01).
+                if (onNotificationsEnabledChange != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Receive notifications", fontSize = 16.sp)
+                        Switch(
+                            checked = notificationsEnabled,
+                            onCheckedChange = { onNotificationsEnabledChange(it) },
+                            modifier = Modifier.testTag("notifications_switch")
+                        )
+                    }
+                }
             } else {
                 OwnerSettingsItems(ownerSettings)
             }

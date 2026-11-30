@@ -98,6 +98,9 @@ private class CampsiteUiFakeNotificationRepository : NotificationRepository {
             is NotificationCommand.MarkRead -> {
                 command.onDone.invoke(Result.success(Unit))
             }
+            is NotificationCommand.Delete -> {
+                command.onDone.invoke(Result.success(Unit))
+            }
         }
     }
 }

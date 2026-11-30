@@ -1,4 +1,3 @@
-
 package com.example.campbnb.controller
 
 import com.example.campbnb.data.ReservationRepository
@@ -290,6 +289,16 @@ class ReservationController(
                                         "The selected owner does not own this campsite"
                                     )
                                 )
+                            } else if (guests < 1) {
+                                onFailure(
+                                    IllegalArgumentException("Enter a valid guest count.")
+                                )
+                            } else if (campsite.maxOccupancy > 0 && guests > campsite.maxOccupancy) {
+                                onFailure(
+                                    IllegalArgumentException(
+                                        "This campsite allows at most ${campsite.maxOccupancy} guests."
+                                    )
+                                )
                             } else {
                                 val sortedDates = dates.sorted()
 
@@ -381,6 +390,16 @@ class ReservationController(
                     reservation.entrantId != requesterId ->
                         onFailure(
                             SecurityException("Only the entrant can cancel this reservation")
+                        )
+
+                    // Only a pending or active reservation can be cancelled: one that was
+                    // already cancelled, rejected or finished must not notify anyone again.
+                    reservation.status != ReservationStatus.PENDING &&
+                            reservation.status != ReservationStatus.ACTIVE ->
+                        onFailure(
+                            IllegalStateException(
+                                "This reservation can no longer be cancelled"
+                            )
                         )
 
                     else -> reservations.markCancelled(

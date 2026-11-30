@@ -120,6 +120,18 @@ fun NavGraphBuilder.MiscGraph(
             ownerSettings = ownerSettings,
             notificationPreferences = notificationPreferences,
             userIdForSettings = userIdForSettings,
+            notificationsEnabled = userModel.currentUser?.notificationsEnabled ?: true,
+            onNotificationsEnabledChange = { enabled ->
+                userController.setNotificationsEnabled(enabled) { saved ->
+                    if (!saved) {
+                        Toast.makeText(
+                            context,
+                            "Couldn't save the setting. Try again.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            },
             onDeleteProfile = {
                 val current = userModel.currentUser
                 if (current != null && !isDeleting) {

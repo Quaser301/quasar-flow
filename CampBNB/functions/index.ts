@@ -76,7 +76,31 @@ async function drawAndClaim(lotteryId: string, numberOfWinners: number): Promise
     return true;
   });
 
-  return claimed ? winners : [];
+  if (!claimed) {
+    return [];
+  }
+
+  // The app only lets an entrant accept, decline or book from WON_AWAITING_RESPONSE, and
+  // lists everyone else as not selected, so every entry takes its side of the draw here
+  // (the same statuses LotteryController.forceCloseLottery writes). Batches stay under
+  // Firestore's 500 writes per batch.
+  // A failed write is logged and not thrown: the draw itself is already stored, so the
+  // winners must still be told.
+  try {
+    const docs = entries.docs;
+    for (let start = 0; start < docs.length; start += 400) {
+      const batch = db.batch();
+      for (const entry of docs.slice(start, start + 400)) {
+        const won = winners.includes(String(entry.get('userId')));
+        batch.update(entry.ref, { status: won ? 'WON_AWAITING_RESPONSE' : 'NOT_SELECTED' });
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    console.error(`entry statuses not updated for ${lotteryId}:`, error);
+  }
+
+  return winners;
 }
 
 /**

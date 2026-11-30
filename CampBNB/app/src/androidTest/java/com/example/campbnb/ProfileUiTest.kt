@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.campbnb.ui.components.UserRole
 import com.example.campbnb.ui.screens.ProfileScreen
+import com.example.campbnb.viewModels.AppViewSettingController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,6 +46,8 @@ class ProfileUiTest {
     private var campsiteLinkCount = 0
 
     private fun showProfile(role: UserRole = UserRole.CAMPER) {
+        // built here, not inside setContent: a view model is not made in a composable
+        val viewSettings = AppViewSettingController()
         composeRule.setContent {
             ProfileScreen(
                 role = role,
@@ -52,7 +55,7 @@ class ProfileUiTest {
                 initialEmail = "pat@example.com",
                 initialPhone = "780-555-0123",
                 onSave = { name, email, phone -> saves.add(Triple(name, email, phone)) },
-                onOpenSettings = {},
+                viewSettings = viewSettings,
                 onManageCampsites = { campsiteLinkCount = campsiteLinkCount + 1 },
                 onDeleteProfile = { deleteCount = deleteCount + 1 }
             )

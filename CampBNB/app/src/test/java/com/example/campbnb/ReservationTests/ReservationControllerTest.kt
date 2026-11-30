@@ -476,7 +476,8 @@ class ReservationControllerTest {
     private fun reserveOn(
         controller: ReservationController,
         dates: Set<String>,
-        rules: Boolean
+        rules: Boolean,
+        guests: Int = 2
     ): Exception? {
         controller.confirmPolicies("entry1")
 
@@ -489,7 +490,7 @@ class ReservationControllerTest {
             dates = dates,
             onSuccess = {},
             onFailure = { error = it },
-            guests = 2,
+            guests = guests,
             refundRecorded = false,
             createdAt = 1000L,
             rules = rules,
@@ -552,6 +553,56 @@ class ReservationControllerTest {
             "The selected owner does not own this campsite",
             error?.message
         )
+    }
+
+    /** Policy 7.2: the number of guests must not exceed the campsite's maximum occupancy. */
+    @Test
+    fun createReservation_refuses_more_guests_than_the_campsite_holds() {
+        val error = reserveOn(
+            bookingController(
+                Lottery(maxBookingDays = 1),
+                Campsite(ownerId = "owner1", maxOccupancy = 4)
+            ),
+            dates = setOf("2026-12-01"),
+            rules = true,
+            guests = 5
+        )
+
+        Assert.assertTrue(error is IllegalArgumentException)
+        Assert.assertEquals("This campsite allows at most 4 guests.", error?.message)
+    }
+
+    @Test
+    fun createReservation_accepts_exactly_the_maximum_occupancy() {
+        // two dates against a one day lottery: the refusal that comes back is the dates
+        // one, which shows the guest count itself was accepted
+        val error = reserveOn(
+            bookingController(
+                Lottery(maxBookingDays = 1),
+                Campsite(ownerId = "owner1", maxOccupancy = 4)
+            ),
+            dates = setOf("2026-12-01", "2026-12-02"),
+            rules = true,
+            guests = 4
+        )
+
+        Assert.assertEquals("You can select at most 1 consecutive days", error?.message)
+    }
+
+    @Test
+    fun createReservation_refuses_a_guest_count_below_one() {
+        val error = reserveOn(
+            bookingController(
+                Lottery(maxBookingDays = 1),
+                Campsite(ownerId = "owner1", maxOccupancy = 4)
+            ),
+            dates = setOf("2026-12-01"),
+            rules = true,
+            guests = 0
+        )
+
+        Assert.assertTrue(error is IllegalArgumentException)
+        Assert.assertEquals("Enter a valid guest count.", error?.message)
     }
 
     @Test
@@ -836,5 +887,45 @@ class ReservationControllerTest {
         Assert.assertTrue(done)
         verify(exactly = 1) { reservations.markCancelled(any(), any(), any()) }
         verify(exactly = 1) { notifications.notify(any()) }
+    }
+
+    /** A reservation that was already cancelled is refused, and nobody is notified again. */
+    @Test
+    fun cancelReservation_refuses_a_reservation_that_is_already_cancelled() {
+        val reservations = mockk<ReservationRepository>()
+        val notifications = mockk<NotificationController>(relaxed = true)
+        val onFound = slot<Function1<ReservationModel?, Unit>>()
+        every {
+            reservations.getByLotteryEntry(any(), capture(onFound), any())
+        } answers {
+            onFound.captured.invoke(
+                ReservationModel(
+                    lotteryEntryId = "entry1",
+                    campsiteId = "camp1",
+                    entrantId = "entrant1",
+                    ownerId = "owner1",
+                    status = ReservationStatus.CANCELLED
+                )
+            )
+        }
+        val reservingController = ReservationController(
+            mockk<LotteryController>(),
+            mockk<Availability>(),
+            reservations,
+            notifications
+        )
+
+        var error: Exception? = null
+        reservingController.cancelReservation(
+            reservationId = "entry1",
+            requesterId = "entrant1",
+            onSuccess = {},
+            onFailure = { error = it }
+        )
+
+        Assert.assertTrue(error is IllegalStateException)
+        Assert.assertEquals("This reservation can no longer be cancelled", error?.message)
+        verify(exactly = 0) { reservations.markCancelled(any(), any(), any()) }
+        verify(exactly = 0) { notifications.notify(any()) }
     }
 }
