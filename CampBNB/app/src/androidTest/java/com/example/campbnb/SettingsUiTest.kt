@@ -3,35 +3,32 @@ package com.example.campbnb
 // tests created with the help of Claude Sonnet 5.5
 
 /**
- * Intent (UI) tests for the Settings screen:
- *  - US 01.11.01: every user can read the app policy from Settings.
+ * Intent (UI) tests for the settings that live on the Profile screen:
+ *  - US 01.11.01: every user can read the app policy.
  *  - US 01.05.02: an entrant chooses whether reservation confirmations arrive as a
  *    notification or as a CSV download, and the choice is only kept once Update is pressed.
- *  - Each role sees only its own groups of settings.
- *  - Leaving with an unsaved choice asks before discarding it.
+ *  - US 01.10.01: an entrant turns notifications off or on.
+ *  - Each role sees only its own settings.
  *
  * Preferences are kept in memory, so nothing touches Firebase.
  */
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.campbnb.data.InMemoryNotificationPreferencesService
 import com.example.campbnb.models.NotificationSettings
 import com.example.campbnb.ui.components.UserRole
-import com.example.campbnb.ui.settings.SettingsScreen
+import com.example.campbnb.ui.screens.ProfileScreen
 import com.example.campbnb.viewModels.AppView
 import com.example.campbnb.viewModels.AppViewSettingController
 import com.example.campbnb.viewModels.EntrantSettingsController
@@ -49,48 +46,60 @@ class SettingsUiTest {
 
     private val preferences = InMemoryNotificationPreferencesService()
     private val entrantSettings = EntrantSettingsController()
-    private var wentBack = false
+    private val switchChoices = mutableListOf<Boolean>()
 
-    private fun showSettings(role: UserRole, view: AppView = AppView.EntrantView) {
+    private fun recordSwitchChoice(choice: Boolean) {
+        switchChoices.add(choice)
+    }
+
+    private fun showProfile(
+        role: UserRole,
+        view: AppView = AppView.EntrantView,
+        notificationsEnabled: Boolean = true,
+        withSwitch: Boolean = true
+    ) {
         val viewSettings = AppViewSettingController()
         viewSettings.changeViewTo(view)
 
         composeRule.setContent {
-            // the screen is taller than a small test phone, so it scrolls here
-            Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                SettingsScreen(
-                    back = { wentBack = true },
-                    role = role,
-                    viewSettings = viewSettings,
-                    entrantSettings = entrantSettings,
-                    notificationPreferences = preferences,
-                    userIdForSettings = "u1"
-                )
-            }
+            ProfileScreen(
+                role = role,
+                initialName = "Pat Camper",
+                initialEmail = "pat@example.com",
+                initialPhone = "780-555-0123",
+                onSave = { _, _, _ -> },
+                onManageCampsites = {},
+                onDeleteProfile = {},
+                entrantSettings = entrantSettings,
+                notificationPreferences = preferences,
+                userIdForSettings = "u1",
+                viewSettings = viewSettings,
+                notificationsEnabled = notificationsEnabled,
+                onNotificationsEnabledChange = if (withSwitch) ::recordSwitchChoice else null
+            )
         }
     }
 
-    private fun openEntrantGroup() {
-        composeRule.onNodeWithText("entrant settings - tap to open").performClick()
-    }
-
     private fun openConfirmationSettings() {
-        openEntrantGroup()
-        composeRule.onNodeWithTag("confirmation_settings_bar").performClick()
+        composeRule.onNodeWithTag("confirmation_settings_bar").performScrollTo().performClick()
     }
 
     private fun chooseCsvDelivery() {
-        composeRule.onNodeWithTag("confirmation_delivery_dropdown").performClick()
+        composeRule.onNodeWithTag("confirmation_delivery_dropdown").performScrollTo().performClick()
         composeRule.onNodeWithText("CSV download").performClick()
+    }
+
+    private fun tapUpdate() {
+        composeRule.onNodeWithTag("settings_update").performScrollTo().performClick()
     }
 
     // ---------- US 01.11.01 ----------
 
     @Test
     fun test_ACamperCanOpenTheAppPolicy() {
-        showSettings(UserRole.CAMPER)
+        showProfile(UserRole.CAMPER)
 
-        composeRule.onNodeWithText("App Policy").performClick()
+        composeRule.onNodeWithText("App Policy").performScrollTo().performClick()
 
         composeRule.onNodeWithText("APP POLICY AND GUIDELINES", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Close").assertIsDisplayed()
@@ -98,94 +107,89 @@ class SettingsUiTest {
 
     @Test
     fun test_AnOwnerCanOpenTheAppPolicy() {
-        showSettings(UserRole.OWNER)
+        showProfile(UserRole.OWNER)
 
-        composeRule.onNodeWithText("App Policy").performClick()
+        composeRule.onNodeWithText("App Policy").performScrollTo().performClick()
 
         composeRule.onNodeWithText("APP POLICY AND GUIDELINES", substring = true).assertIsDisplayed()
     }
 
     @Test
     fun test_AnAdminCanOpenTheAppPolicy() {
-        showSettings(UserRole.ADMIN, AppView.AdminView)
+        showProfile(UserRole.ADMIN, AppView.AdminView)
 
-        composeRule.onNodeWithText("App Policy").performClick()
+        composeRule.onNodeWithText("App Policy").performScrollTo().performClick()
 
         composeRule.onNodeWithText("APP POLICY AND GUIDELINES", substring = true).assertIsDisplayed()
     }
 
     @Test
-    fun test_ClosingThePolicyReturnsToSettings() {
-        showSettings(UserRole.CAMPER)
+    fun test_ClosingThePolicyReturnsToTheProfile() {
+        showProfile(UserRole.CAMPER)
 
-        composeRule.onNodeWithText("App Policy").performClick()
+        composeRule.onNodeWithText("App Policy").performScrollTo().performClick()
         composeRule.onNodeWithText("Close").performClick()
 
         composeRule.onNodeWithText("APP POLICY AND GUIDELINES", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("App Policy").assertIsDisplayed()
+        composeRule.onNodeWithText("App Policy").assertExists()
     }
 
     // ---------- each role sees its own settings ----------
 
     @Test
-    fun test_ACamperSeesOnlyTheEntrantSettings() {
-        showSettings(UserRole.CAMPER)
+    fun test_ACamperSeesTheEntrantSettings() {
+        showProfile(UserRole.CAMPER)
 
-        composeRule.onAllNodesWithTag("settings_group_bar").assertCountEquals(1)
-        composeRule.onNodeWithText("entrant settings - tap to open").assertIsDisplayed()
+        composeRule.onNodeWithText("My settings").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("bookings order").assertExists()
+        composeRule.onNodeWithText("listing visibility").assertDoesNotExist()
     }
 
     @Test
-    fun test_AnOwnerSeesOnlyTheOwnerSettings() {
-        showSettings(UserRole.OWNER)
+    fun test_AnOwnerSeesTheOwnerSettings() {
+        showProfile(UserRole.OWNER)
 
-        composeRule.onAllNodesWithTag("settings_group_bar").assertCountEquals(1)
-        composeRule.onNodeWithText("owner settings - tap to open").assertIsDisplayed()
+        composeRule.onNodeWithText("My settings").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("listing visibility").assertExists()
+        composeRule.onNodeWithText("bookings order").assertDoesNotExist()
     }
 
     @Test
-    fun test_AnAdminSeesTheViewSwitchAndTheAdminSettings() {
-        showSettings(UserRole.ADMIN, AppView.AdminView)
+    fun test_AnAdminSeesTheViewSwitchInsteadOfOwnSettings() {
+        showProfile(UserRole.ADMIN, AppView.AdminView)
 
-        composeRule.onAllNodesWithTag("settings_group_bar").assertCountEquals(2)
-        composeRule.onNodeWithText("app view switch - tap to open").assertIsDisplayed()
-        composeRule.onNodeWithText("admin settings - tap to open").assertIsDisplayed()
-    }
-
-    @Test
-    fun test_AnAdminViewingAsAnOwnerAlsoSeesTheOwnerSettings() {
-        showSettings(UserRole.ADMIN, AppView.OwnerView)
-
-        composeRule.onAllNodesWithTag("settings_group_bar").assertCountEquals(3)
-        composeRule.onNodeWithText("owner settings - tap to open").assertIsDisplayed()
+        composeRule.onNodeWithText("app view switch - tap to open").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("My settings").assertDoesNotExist()
     }
 
     // ---------- US 01.05.02 ----------
 
     @Test
     fun test_ConfirmationsArriveAsANotificationUntilTheEntrantChangesIt() {
-        showSettings(UserRole.CAMPER)
+        showProfile(UserRole.CAMPER)
 
         openConfirmationSettings()
 
-        composeRule.onNodeWithTag("confirmation_delivery_dropdown").assertTextContains("Notification", substring = true)
-        composeRule.onNodeWithTag("settings_update").assertIsNotEnabled()
+        composeRule.onNodeWithTag("confirmation_delivery_dropdown")
+            .assertTextContains("Notification", substring = true)
+        composeRule.onNodeWithTag("settings_update").performScrollTo().assertIsNotEnabled()
     }
 
     @Test
     fun test_ChoosingCsvShowsItAndSwitchesUpdateOn() {
-        showSettings(UserRole.CAMPER)
+        showProfile(UserRole.CAMPER)
         openConfirmationSettings()
 
         chooseCsvDelivery()
 
-        composeRule.onNodeWithTag("confirmation_delivery_dropdown").assertTextContains("CSV download", substring = true)
-        composeRule.onNodeWithTag("settings_update").assertIsEnabled()
+        composeRule.onNodeWithTag("confirmation_delivery_dropdown")
+            .assertTextContains("CSV download", substring = true)
+        composeRule.onNodeWithTag("settings_update").performScrollTo().assertIsEnabled()
     }
 
     @Test
     fun test_TheChoiceIsNotSavedUntilUpdateIsPressed() {
-        showSettings(UserRole.CAMPER)
+        showProfile(UserRole.CAMPER)
         openConfirmationSettings()
 
         chooseCsvDelivery()
@@ -198,77 +202,69 @@ class SettingsUiTest {
 
     @Test
     fun test_PressingUpdateSavesCsvDeliveryAndSwitchesUpdateOff() {
-        showSettings(UserRole.CAMPER)
+        showProfile(UserRole.CAMPER)
         openConfirmationSettings()
         chooseCsvDelivery()
 
-        composeRule.onNodeWithTag("settings_update").performClick()
+        tapUpdate()
 
         assertTrue(preferences.notificationSettingsFor("u1").contains(NotificationSettings.CSV))
-        composeRule.onNodeWithTag("settings_update").assertIsNotEnabled()
-        composeRule.onNodeWithTag("confirmation_delivery_dropdown").assertTextContains("CSV download", substring = true)
+        composeRule.onNodeWithTag("settings_update").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("confirmation_delivery_dropdown")
+            .assertTextContains("CSV download", substring = true)
     }
 
     @Test
     fun test_PickingTheSavedChoiceAgainTakesTheChangeBack() {
-        showSettings(UserRole.CAMPER)
+        showProfile(UserRole.CAMPER)
         openConfirmationSettings()
         chooseCsvDelivery()
 
         composeRule.onNodeWithTag("confirmation_delivery_dropdown").performClick()
         composeRule.onNodeWithText("Notification").performClick()
 
-        composeRule.onNodeWithTag("settings_update").assertIsNotEnabled()
+        composeRule.onNodeWithTag("settings_update").performScrollTo().assertIsNotEnabled()
     }
 
-    // ---------- leaving with an unsaved choice ----------
+    // ---------- US 01.10.01 ----------
 
     @Test
-    fun test_LeavingWithNoChangeGoesBackAtOnce() {
-        showSettings(UserRole.CAMPER)
+    fun test_ACamperSeesNotificationsSwitchedOnByDefault() {
+        showProfile(UserRole.CAMPER)
 
-        composeRule.onNodeWithTag("header_back").performClick()
-
-        assertTrue(wentBack)
-    }
-
-    @Test
-    fun test_LeavingWithAnUnsavedChoiceAsksFirst() {
-        showSettings(UserRole.CAMPER)
-        openConfirmationSettings()
-        chooseCsvDelivery()
-
-        composeRule.onNodeWithTag("header_back").performClick()
-
-        composeRule.onNodeWithText("Discard changes?").assertIsDisplayed()
-        assertFalse("nothing is dropped before the entrant decides", wentBack)
+        composeRule.onNodeWithText("Receive notifications").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("notifications_switch").assertIsOn()
     }
 
     @Test
-    fun test_CancellingTheDiscardKeepsTheChoiceWaitingForUpdate() {
-        showSettings(UserRole.CAMPER)
-        openConfirmationSettings()
-        chooseCsvDelivery()
+    fun test_ACamperWhoOptedOutSeesTheSwitchOff() {
+        showProfile(UserRole.CAMPER, notificationsEnabled = false)
 
-        composeRule.onNodeWithTag("header_back").performClick()
-        composeRule.onNodeWithText("Cancel").performClick()
-
-        composeRule.onNodeWithText("Discard changes?").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings_update").assertIsEnabled()
-        assertFalse(wentBack)
+        composeRule.onNodeWithTag("notifications_switch").performScrollTo().assertIsOff()
     }
 
     @Test
-    fun test_DiscardingLeavesWithoutSavingTheChoice() {
-        showSettings(UserRole.CAMPER)
-        openConfirmationSettings()
-        chooseCsvDelivery()
+    fun test_TurningTheSwitchOffReportsTheOptOut() {
+        showProfile(UserRole.CAMPER)
 
-        composeRule.onNodeWithTag("header_back").performClick()
-        composeRule.onNodeWithText("Discard").performClick()
+        composeRule.onNodeWithTag("notifications_switch").performScrollTo().performClick()
 
-        assertTrue(wentBack)
-        assertFalse(preferences.notificationSettingsFor("u1").contains(NotificationSettings.CSV))
-        assertEquals(null, entrantSettings.pendingDelivery.value)
+        assertEquals(listOf(false), switchChoices)
+    }
+
+    @Test
+    fun test_TurningTheSwitchBackOnReportsTheOptIn() {
+        showProfile(UserRole.CAMPER, notificationsEnabled = false)
+
+        composeRule.onNodeWithTag("notifications_switch").performScrollTo().performClick()
+
+        assertEquals(listOf(true), switchChoices)
+    }
+
+    @Test
+    fun test_AnOwnerHasNoNotificationsSwitch() {
+        showProfile(UserRole.OWNER)
+
+        composeRule.onNodeWithTag("notifications_switch").assertDoesNotExist()
     }
 }

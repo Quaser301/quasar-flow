@@ -33,6 +33,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.campbnb.data.ImageRepository
 import com.example.campbnb.ui.components.UserRole
 import com.example.campbnb.ui.screens.ProfileScreen
+import com.example.campbnb.viewModels.AppViewSettingController
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -58,6 +59,8 @@ class ProfileImageUiTest {
      */
     private fun showProfile(startImage: String, picture: Uri) {
         val picker = pickerReturning(picture)
+        // built here, not inside setContent: a view model is not made in a composable
+        val viewSettings = AppViewSettingController()
         composeRule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
                 var image by remember { mutableStateOf(startImage) }
@@ -67,7 +70,7 @@ class ProfileImageUiTest {
                     initialEmail = "sam@example.com",
                     initialPhone = "780-555-0100",
                     onSave = { _, _, _ -> },
-                    onOpenSettings = {},
+                    viewSettings = viewSettings,
                     onManageCampsites = {},
                     onDeleteProfile = {},
                     profileImage = image,

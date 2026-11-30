@@ -54,6 +54,7 @@ private class UiFakeNotificationRepository : NotificationRepository {
             is NotificationCommand.Read -> command.onSuccess(emptyList())
             is NotificationCommand.Watch -> command.onListening {}
             is NotificationCommand.MarkRead -> command.onDone(Result.success(Unit))
+            is NotificationCommand.Delete -> command.onDone(Result.success(Unit))
         }
     }
 }

@@ -73,6 +73,7 @@ class ImageFakeNotificationRepository : NotificationRepository {
             is NotificationCommand.Read -> command.onSuccess.invoke(saved.toList())
             is NotificationCommand.Watch -> command.onListening.invoke {}
             is NotificationCommand.MarkRead -> command.onDone.invoke(Result.success(Unit))
+            is NotificationCommand.Delete -> command.onDone.invoke(Result.success(Unit))
         }
     }
 }

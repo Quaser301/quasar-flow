@@ -23,9 +23,11 @@ import com.example.campbnb.controller.NotificationController
 import com.example.campbnb.data.LotteryRepository
 import com.example.campbnb.data.NotificationCommand
 import com.example.campbnb.data.NotificationRepository
+import com.example.campbnb.data.UserRepository
 import com.example.campbnb.database.Database
 import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.LotteryModel
+import com.example.campbnb.models.User
 import com.example.campbnb.models.WaitingListEntry
 import com.example.campbnb.ui.lottery.LotteryWaitlistActivity
 import com.example.campbnb.viewModels.AppView
@@ -46,6 +48,13 @@ private class WaitlistFakeRepository(private val entries: List<WaitingListEntry>
     }
 }
 
+/** Hands the screen the saved profiles it asks for, to name the entrants. */
+private class WaitlistFakeUsers(private val users: List<User>) : UserRepository() {
+    override fun getAll(onSuccess: (List<User>) -> Unit, onFailure: (Exception) -> Unit) {
+        onSuccess(users)
+    }
+}
+
 private class WaitlistFakeNotifications : NotificationRepository {
     override fun run(command: NotificationCommand) {
         when (command) {
@@ -53,6 +62,7 @@ private class WaitlistFakeNotifications : NotificationRepository {
             is NotificationCommand.Read -> command.onSuccess(emptyList())
             is NotificationCommand.Watch -> command.onListening {}
             is NotificationCommand.MarkRead -> command.onDone(Result.success(Unit))
+            is NotificationCommand.Delete -> command.onDone(Result.success(Unit))
         }
     }
 }
@@ -82,7 +92,8 @@ class LotteryWaitlistUiTest {
     private fun showWaitlist(
         lottery: Lottery?,
         entries: List<WaitingListEntry>,
-        view: AppView = AppView.OwnerView
+        view: AppView = AppView.OwnerView,
+        users: List<User> = emptyList()
     ) {
         val viewSettings = AppViewSettingController()
         viewSettings.changeViewTo(view)
@@ -101,7 +112,7 @@ class LotteryWaitlistUiTest {
         )
 
         composeRule.setContent {
-            screen.LotteryWaitlist(model, controller, lottery)
+            screen.LotteryWaitlist(model, controller, lottery, WaitlistFakeUsers(users))
         }
     }
 
@@ -114,12 +125,18 @@ class LotteryWaitlistUiTest {
             WaitingListEntry(lotteryId = lottery.id, userId = "carol", joinedAt = 1_000_000_200_000)
         )
 
-        showWaitlist(lottery, entries)
+        val users = listOf(
+            User(deviceId = "alice", name = "Alice Walker"),
+            User(deviceId = "bob", name = "Bob Singh"),
+            User(deviceId = "carol", name = "Carol Wu")
+        )
 
-        composeRule.onNodeWithText("Entrant Waitlist (3)").assertIsDisplayed()
-        composeRule.onNodeWithText("User ID: alice").assertIsDisplayed()
-        composeRule.onNodeWithText("User ID: bob").assertIsDisplayed()
-        composeRule.onNodeWithText("User ID: carol").assertIsDisplayed()
+        showWaitlist(lottery, entries, users = users)
+
+        composeRule.onNodeWithText("Lottery Entrants (3)").assertIsDisplayed()
+        composeRule.onNodeWithText("Alice Walker").assertIsDisplayed()
+        composeRule.onNodeWithText("Bob Singh").assertIsDisplayed()
+        composeRule.onNodeWithText("Carol Wu").assertIsDisplayed()
     }
 
     @Test
@@ -149,8 +166,8 @@ class LotteryWaitlistUiTest {
     fun test_AnEmptyWaitingListSaysSo() {
         showWaitlist(aLottery(), emptyList())
 
-        composeRule.onNodeWithText("Entrant Waitlist (0)").assertIsDisplayed()
-        composeRule.onNodeWithText("No entrants on this waitlist yet.").assertIsDisplayed()
+        composeRule.onNodeWithText("Lottery Entrants (0)").assertIsDisplayed()
+        composeRule.onNodeWithText("No one has entered this lottery yet.").assertIsDisplayed()
     }
 
     @Test
@@ -161,11 +178,26 @@ class LotteryWaitlistUiTest {
             WaitingListEntry(lotteryId = "another-lottery", userId = "zed", joinedAt = 1_000_000_000_000)
         )
 
+        val users = listOf(
+            User(deviceId = "alice", name = "Alice Walker"),
+            User(deviceId = "zed", name = "Zed Young")
+        )
+
+        showWaitlist(lottery, entries, users = users)
+
+        composeRule.onNodeWithText("Lottery Entrants (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("Alice Walker").assertIsDisplayed()
+        composeRule.onNodeWithText("Zed Young").assertDoesNotExist()
+    }
+
+    @Test
+    fun test_AnEntrantWithNoSavedProfileIsShownByTheirReference() {
+        val lottery = aLottery()
+        val entries = listOf(WaitingListEntry(lotteryId = lottery.id, userId = "ghost", joinedAt = 1_000_000_000_000))
+
         showWaitlist(lottery, entries)
 
-        composeRule.onNodeWithText("Entrant Waitlist (1)").assertIsDisplayed()
-        composeRule.onNodeWithText("User ID: alice").assertIsDisplayed()
-        composeRule.onNodeWithText("User ID: zed").assertDoesNotExist()
+        composeRule.onNodeWithText("unknown (ghost)").assertIsDisplayed()
     }
 
     @Test
