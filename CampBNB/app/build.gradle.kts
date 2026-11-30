@@ -66,6 +66,7 @@ dependencies {
     implementation(libs.androidx.camera.viewfinder.compose)
     implementation(libs.androidx.camera.viewfinder.core)
     implementation(libs.androidx.camera.viewfinder.view)
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     implementation("com.google.zxing:core:3.5.4")
