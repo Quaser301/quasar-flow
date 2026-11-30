@@ -212,6 +212,8 @@ class NotificationController(
         // party affected; the admin who acted is the cause and never hears it (US 02.10.02).
         is NotificationIntent.CampsitePolicyRemoved -> listOf(intent.campsite.ownerId)
         is NotificationIntent.CampsiteAttributeRemoved -> listOf(intent.campsite.ownerId)
+        is NotificationIntent.WaitlistNotice ->
+            intent.lotteryIdByEntrant.keys.filterNot { it == intent.ownerId }
     }.filter { it.isNotBlank() }.distinct()
 
     private fun recordFor(
@@ -250,6 +252,19 @@ class NotificationController(
         is NotificationIntent.CampsiteAttributeRemoved ->
             policyNotice(intent.campsite, intent.attribute, intent.reason, intent.actorUserId,
                 recipientId, pushAllowed)
+
+        is NotificationIntent.WaitlistNotice ->
+            Notification(
+                recipientId = recipientId,
+                senderId = intent.ownerId,
+                type = NotificationType.OWNER_NOTICE,
+                audience = NotificationAudience.ENTRANT,
+                title = intent.title.trim(),
+                message = intent.message.trim(),
+                lotteryId = intent.lotteryIdByEntrant[recipientId].orEmpty(),
+                campsiteName = intent.campsiteName.ifBlank { unnamedPlaceWords },
+                pushAllowed = pushAllowed
+            )
     }
 
     /**

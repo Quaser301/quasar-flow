@@ -15,12 +15,12 @@ import androidx.compose.ui.unit.sp
 import com.example.campbnb.ui.components.GradientButton
 
 
-/** Owner's My Campsites tab: links to the campsite list, the lottery list and reservations. */
-@Composable
+/** Owner's My Campsites tab: links to the campsite list, the lottery list, reservations and waitlists. */@Composable
 fun MyCampsitesTab(
     onOpenMyCampsites: () -> Unit,
     onOpenLotteries: () -> Unit,
-    onOpenReservations: () -> Unit
+    onOpenReservations: () -> Unit,
+    onOpenWaitlists: () -> Unit
 ) {
     Column(
         Modifier
@@ -36,5 +36,7 @@ fun MyCampsitesTab(
         GradientButton("My Lotteries", onOpenLotteries)
         Spacer(Modifier.height(12.dp))
         GradientButton("Reservations", onOpenReservations)
+        Spacer(Modifier.height(12.dp))
+        GradientButton("Waitlists", onOpenWaitlists)
     }
 }

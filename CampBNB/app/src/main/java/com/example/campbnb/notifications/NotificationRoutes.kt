@@ -40,7 +40,12 @@ object NotificationRoutes {
 
         NotificationType.LOSE -> "bookings/lottery"
 
-        NotificationType.OWNER_NOTICE -> NOTIFICATIONS
+        // A waitlist notice an owner sent carries the entrant's lottery: it opens the
+        // Lottery tab. Any other owner notice opens the notices view.
+        NotificationType.OWNER_NOTICE ->
+            if (n.audience == NotificationAudience.ENTRANT && n.lotteryId.isNotBlank())
+                "bookings/lottery"
+            else NOTIFICATIONS
 
         NotificationType.CANCELLATION ->
             when (n.audience) {
@@ -82,7 +87,10 @@ object NotificationRoutes {
         NotificationType.LOSE ->
             Screen.Bookings(initialTab = ReservationsTab.LOTTERY)
 
-        NotificationType.OWNER_NOTICE -> Screen.Notifications
+        NotificationType.OWNER_NOTICE ->
+            if (n.audience == NotificationAudience.ENTRANT && n.lotteryId.isNotBlank())
+                Screen.Bookings(initialTab = ReservationsTab.LOTTERY)
+            else Screen.Notifications
 
         NotificationType.CANCELLATION ->
             when (n.audience) {

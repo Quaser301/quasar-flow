@@ -53,6 +53,15 @@ sealed interface Screen {
     data object LotteryWaitlist: Screen
 
     @Serializable
+    data object Waitlists: Screen
+
+    @Serializable
+    data class WaitlistDetails(val campsiteId: String): Screen
+
+    @Serializable
+    data class WaitlistNotify(val campsiteId: String): Screen
+
+    @Serializable
     data object Start: Screen
 
     @Serializable
@@ -101,7 +110,7 @@ sealed interface Screen {
 
     @Serializable
     data class Bookings(
-        val initialTab: ReservationsTab = ReservationsTab.ACTIVE
+        val initialTab: ReservationsTab = ReservationsTab.LOTTERY
     ) : Screen
 
     @Serializable

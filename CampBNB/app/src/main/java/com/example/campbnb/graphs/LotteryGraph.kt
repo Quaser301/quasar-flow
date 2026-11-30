@@ -21,6 +21,8 @@ import com.example.campbnb.ui.lottery.LotteryWaitlistActivity
 import com.example.campbnb.viewModels.AppViewSetting
 import com.example.campbnb.viewModels.LotterySelectedViewModel
 import kotlinx.serialization.Serializable
+import androidx.navigation.toRoute
+import com.example.campbnb.ui.lottery.WaitlistNotificationActivity
 
 
 
@@ -38,6 +40,8 @@ fun NavGraphBuilder.LotteryGraph(
     onNavToEditLottery: () -> Unit,
     onNavToLotteryDetails: () -> Unit,
     onNavToWaitlist: () -> Unit,
+    onNavToCampsiteWaitlist: (campsiteId: String) -> Unit,
+    onNavToWaitlistNotify: (campsiteId: String) -> Unit,
     onGoHome: () -> Unit,
 ) {
     navigation<NavGraphNodes.LotteryGraph>(startDestination = Screen.LotteryMonitor) {
@@ -159,6 +163,89 @@ fun NavGraphBuilder.LotteryGraph(
                 controller = controller,
                 selectedLottery = selectedLottery.value,
                 userRepository = userRepository
+            )
+        }
+
+        // The owner's "Waitlists" screens: the campsites that have a waitlist, one
+        // campsite's waitlist, and the page that writes and sends the notice to it.
+        composable<Screen.Waitlists> {
+            val waitlistActivity = remember {
+                WaitlistNotificationActivity(
+                    returnHome = onGoHome,
+                    navigateBackwards = onNavBack,
+                    onOpenWaitlist = onNavToCampsiteWaitlist,
+                    onWriteNotification = onNavToWaitlistNotify,
+                    onNotificationSent = onNavBack,
+                    appViewSettings = appViewSettings
+                )
+            }
+            val waitlistController = remember {
+                LotteryController(
+                    LotteryModel(),
+                    lotteryRepository,
+                    Database.Lotteries.readEngine(),
+                    notification
+                ) { System.currentTimeMillis() }
+            }
+            waitlistActivity.Waitlists(
+                controller = waitlistController,
+                deviceID = deviceID
+            )
+        }
+
+        composable<Screen.WaitlistDetails> { backStackEntry ->
+            val route = backStackEntry.toRoute<Screen.WaitlistDetails>()
+            val waitlistActivity = remember {
+                WaitlistNotificationActivity(
+                    returnHome = onGoHome,
+                    navigateBackwards = onNavBack,
+                    onOpenWaitlist = onNavToCampsiteWaitlist,
+                    onWriteNotification = onNavToWaitlistNotify,
+                    onNotificationSent = onNavBack,
+                    appViewSettings = appViewSettings
+                )
+            }
+            val waitlistController = remember {
+                LotteryController(
+                    LotteryModel(),
+                    lotteryRepository,
+                    Database.Lotteries.readEngine(),
+                    notification
+                ) { System.currentTimeMillis() }
+            }
+            waitlistActivity.WaitlistDetails(
+                controller = waitlistController,
+                userRepository = userRepository,
+                campsiteId = route.campsiteId,
+                deviceID = deviceID
+            )
+        }
+
+        composable<Screen.WaitlistNotify> { backStackEntry ->
+            val route = backStackEntry.toRoute<Screen.WaitlistNotify>()
+            val waitlistActivity = remember {
+                WaitlistNotificationActivity(
+                    returnHome = onGoHome,
+                    navigateBackwards = onNavBack,
+                    onOpenWaitlist = onNavToCampsiteWaitlist,
+                    onWriteNotification = onNavToWaitlistNotify,
+                    // after a send, back to the campsite's waitlist
+                    onNotificationSent = onNavBack,
+                    appViewSettings = appViewSettings
+                )
+            }
+            val waitlistController = remember {
+                LotteryController(
+                    LotteryModel(),
+                    lotteryRepository,
+                    Database.Lotteries.readEngine(),
+                    notification
+                ) { System.currentTimeMillis() }
+            }
+            waitlistActivity.WaitlistNotify(
+                controller = waitlistController,
+                campsiteId = route.campsiteId,
+                deviceID = deviceID
             )
         }
     }

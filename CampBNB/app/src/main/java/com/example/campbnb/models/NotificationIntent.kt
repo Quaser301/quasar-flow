@@ -29,6 +29,7 @@ import com.example.campbnb.models.ReservationModel
  * @memberproperty CampsitePolicyRemoved An app policy action removed a whole listing.
  * @memberproperty CampsiteAttributeRemoved An app policy action removed one attribute (a tag
  *     or an amenity) from a listing.
+ * @memberproperty WaitlistNotice An owner sent a manual notice to a campsite's waitlist.
  */
 sealed interface NotificationIntent {
     /**
@@ -115,5 +116,25 @@ sealed interface NotificationIntent {
         val attribute: String,
         val reason: PolicyReason,
         val actorUserId: String
+    ) : NotificationIntent
+
+    /**
+     * An owner chose to message everyone on the waitlist of one campsite.
+     * The entrants hear it; the owner who wrote it is the cause, so the records appear in
+     * that owner's sent list, and the owner never hears their own notice.
+     *
+     * @property ownerId The owner who sent the notice.
+     * @property campsiteName The campsite whose waitlist is being told.
+     * @property title The subject the owner wrote.
+     * @property message The body the owner wrote.
+     * @property lotteryIdByEntrant Each entrant to tell, with the lottery that notice opens
+     * when tapped. The keys are the recipients.
+     */
+    data class WaitlistNotice(
+        val ownerId: String,
+        val campsiteName: String,
+        val title: String,
+        val message: String,
+        val lotteryIdByEntrant: Map<String, String>
     ) : NotificationIntent
 }
