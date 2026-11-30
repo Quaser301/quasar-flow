@@ -79,12 +79,26 @@ fun CampBnbApp(
     // answered (US 03.02.01).
     var showRemovedNotice by remember { mutableStateOf(false) }
 
+    // Everything this device kept for a profile that no longer exists: the saved settings
+    // records, and the copies the running app holds (the chosen view, the role settings).
+    // Without it the next profile created on this device inherits the old one's view, so an
+    // entrant who deletes their profile and signs up again as an owner stays in the entrant
+    // view and gets the entrant's inbox tabs.
+    fun forgetDeletedProfile() {
+        deps.appViewSettings.resetToDefault()
+        deps.entrantSettings.resetToDefaults()
+        deps.ownerSettings.resetToDefaults()
+        deps.appSettingsService.clearAppSettings(deps.deviceID) { }
+        deps.notificationPreferencesService.clearNotificationSettings(deps.deviceID) { }
+    }
+
     // A running user whose profile an admin deletes is told about it and kicked back to
     // the start screen; watching costs nothing when nothing removes the profile.
     DisposableEffect(deps.deviceID) {
         val stopWatching = deps.userController.watchForRemoval(
             deps.deviceID,
             onDeletedBySelf = {
+                forgetDeletedProfile()
                 deps.userModel.setCurrentUser(null)
                 nav.navigate(Screen.Start) {
                     popUpTo(Screen.Start) {
@@ -92,7 +106,10 @@ fun CampBnbApp(
                     }
                 }
             },
-            onRemoved = { showRemovedNotice = true }
+            onRemoved = {
+                forgetDeletedProfile()
+                showRemovedNotice = true
+            }
         )
         onDispose { stopWatching() }
     }
@@ -362,6 +379,7 @@ fun CampBnbApp(
 
         userModel = deps.userModel,
         userRepository = deps.userRepository,
+        adminController = deps.adminController,
 
         appViewSettings = deps.appViewSettings,
         entrantSettings = deps.entrantSettings,
@@ -401,6 +419,10 @@ fun CampBnbApp(
             userModel = deps.userModel,
 
             navToSignUp = {
+                // This device has no profile, so nothing saved for it can still apply. This
+                // catches a profile deleted while the app was closed, which the watcher
+                // above never sees.
+                forgetDeletedProfile()
                 nav.navigate(Screen.SignUp)
             },
             navToHomePage = { role ->
@@ -571,5 +593,3 @@ fun CampBnbApp(
     }
 
 }
-
-

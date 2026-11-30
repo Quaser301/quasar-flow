@@ -221,6 +221,15 @@ class UserController(
         return user.hasRole(Role.ADMIN)
     }
 
+    /** True if the signed-in user holds the OWNER role. */
+    fun isOwner(): Boolean {
+        val user = model.currentUser
+        if (user == null) {
+            return false
+        }
+        return user.hasRole(Role.OWNER)
+    }
+
     /** The signed-in user's id, or an empty string if nobody is signed in. */
     fun currentUserId(): String {
         return model.currentUserId()

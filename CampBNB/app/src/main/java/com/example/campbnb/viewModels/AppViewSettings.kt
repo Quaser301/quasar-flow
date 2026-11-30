@@ -48,6 +48,16 @@ class AppViewSettingController: ViewModel() {
     }
 
     /**
+     * Forgets the current view and whether it was ever chosen, as if the app had just been
+     * opened. Used when the profile this view belonged to is gone, so the next profile on
+     * this device gets the role default again instead of inheriting the old one's view.
+     */
+    fun resetToDefault() {
+        viewChoiceWasMade = false
+        _viewSetting.value = AppView.EntrantView
+    }
+
+    /**
      * Applies the view that fits a role when the user has never chosen one, as the sign-in
      * default. Once a saved record named a view or the user switched views, this changes
      * nothing: the user's own choice wins across lifetimes.

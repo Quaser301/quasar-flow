@@ -190,6 +190,60 @@ class AdminController(
     }
 
     /**
+     * Deletes the signed-in user's own profile and the data that belongs to it (US 01.08.01),
+     * the same clean-up an admin's removal does: the user's ratings and waiting-list entries
+     * go, their upcoming reservations are cancelled, and for an owner the lotteries and
+     * campsites go too, with every entrant connected to them told. Nobody is told about the
+     * profile itself, since the user chose to delete it.
+     *
+     * Refused (nothing is changed) if nobody is signed in or the user is an admin. If removing
+     * the data fails, the profile itself is kept so the user can try again.
+     *
+     * @param onDone Called once with whether it worked and a message the screen can show.
+     */
+    fun deleteOwnProfile(onDone: (Boolean, String) -> Unit) {
+        val userId = userController.currentUserId()
+        if (userId.isBlank()) {
+            onDone(false, "Please start again")
+            return
+        }
+        if (userController.isAdmin()) {
+            onDone(false, "Admin profiles cannot be deleted")
+            return
+        }
+        if (!userController.isOwner()) {
+            removeOwnDataAndProfile(userId, onDone)
+            return
+        }
+        removeOwnerData(userId, OWNER_DELETED_PROFILE) { ownerDataRemoved ->
+            if (!ownerDataRemoved) {
+                onDone(false, "Could not remove your campsites and lotteries, so your profile was not deleted")
+            } else {
+                removeOwnDataAndProfile(userId, onDone)
+            }
+        }
+    }
+
+    /** Removes what the user did as an entrant, then the profile itself through the user controller. */
+    private fun removeOwnDataAndProfile(userId: String, onDone: (Boolean, String) -> Unit) {
+        removeProfileData(userId) { dataRemoved ->
+            if (!dataRemoved) {
+                onDone(false, "Could not remove your data, so your profile was not deleted")
+            } else {
+                // The user controller marks this as the user's own deletion, so the app does
+                // not show the "an admin removed your profile" pop-up.
+                userController.deleteProfile { deleted ->
+                    if (deleted) {
+                        onDone(true, "Profile deleted")
+                    } else {
+                        onDone(false, "Could not delete your profile")
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Removes a campsite owner who violates app policy (US 03.07.01): their lotteries and
      * campsites are removed with them, and every entrant connected to those is told.
      *
@@ -709,7 +763,7 @@ class AdminController(
             removeProfileAndData(userId, false, reason, onDone)
             return
         }
-        removeOwnerData(userId) { ownerDataRemoved ->
+        removeOwnerData(userId, OWNER_REMOVED) { ownerDataRemoved ->
             if (!ownerDataRemoved) {
                 onDone(false, "Could not remove this owner's campsites and lotteries, so the profile was not deleted")
             } else {
@@ -763,15 +817,20 @@ class AdminController(
      * Owner step 1: finds the owner's campsites (their names go in the lottery notices), then
      * deletes the owner's lotteries, then the campsites. [onDone] gets true if all of it worked.
      */
-    private fun removeOwnerData(userId: String, onDone: (Boolean) -> Unit) {
+    private fun removeOwnerData(userId: String, cause: String, onDone: (Boolean) -> Unit) {
         campsiteRepo.getByOwner(
             userId,
-            onSuccess = { campsites -> removeOwnedLotteries(userId, campsites, onDone) },
+            onSuccess = { campsites -> removeOwnedLotteries(userId, campsites, cause, onDone) },
             onFailure = { onDone(false) }
         )
     }
 
-    private fun removeOwnedLotteries(userId: String, campsites: List<Campsite>, onDone: (Boolean) -> Unit) {
+    private fun removeOwnedLotteries(
+        userId: String,
+        campsites: List<Campsite>,
+        cause: String,
+        onDone: (Boolean) -> Unit
+    ) {
         lotteryRepo.getAllLotteries(
             onSuccess = { allLotteries ->
                 val owned = mutableListOf<Lottery>()
@@ -780,7 +839,7 @@ class AdminController(
                         owned.add(lottery)
                     }
                 }
-                deleteOwnedLotteries(userId, campsites, owned, 0, onDone)
+                deleteOwnedLotteries(userId, campsites, owned, 0, cause, onDone)
             },
             onFailure = { onDone(false) }
         )
@@ -795,10 +854,11 @@ class AdminController(
         campsites: List<Campsite>,
         owned: List<Lottery>,
         index: Int,
+        cause: String,
         onDone: (Boolean) -> Unit
     ) {
         if (index >= owned.size) {
-            removeOwnedCampsites(userId, campsites, 0, onDone)
+            removeOwnedCampsites(userId, campsites, 0, cause, onDone)
             return
         }
         val lottery = owned[index]
@@ -816,11 +876,11 @@ class AdminController(
                                         entrantId,
                                         "Your lottery entry was removed",
                                         "The lottery for " + campsiteNamesOf(lottery, campsites) +
-                                                " was cancelled because " + OWNER_REMOVED +
+                                                " was cancelled because " + cause +
                                                 ". Your entry or selection in it no longer applies."
                                     )
                                 }
-                                deleteOwnedLotteries(userId, campsites, owned, index + 1, onDone)
+                                deleteOwnedLotteries(userId, campsites, owned, index + 1, cause, onDone)
                             } else {
                                 onDone(false)
                             }
@@ -837,6 +897,7 @@ class AdminController(
         userId: String,
         campsites: List<Campsite>,
         index: Int,
+        cause: String,
         onDone: (Boolean) -> Unit
     ) {
         if (index >= campsites.size) {
@@ -848,12 +909,12 @@ class AdminController(
             null,
             { ok, _ ->
                 if (ok) {
-                    removeOwnedCampsites(userId, campsites, index + 1, onDone)
+                    removeOwnedCampsites(userId, campsites, index + 1, cause, onDone)
                 } else {
                     onDone(false)
                 }
             },
-            OWNER_REMOVED,
+            cause,
             false
         )
         startCampsiteJob(job)
@@ -988,6 +1049,7 @@ private class PendingNotice(val recipientId: String, val title: String, val text
 /** Why a campsite is going, as it reads in "... was cancelled because <cause>." */
 private const val ADMIN_REMOVED_CAMPSITE = "an admin removed the campsite from the app"
 private const val OWNER_REMOVED = "its owner was removed from the app, so the campsite no longer has an owner"
+private const val OWNER_DELETED_PROFILE = "its owner deleted their profile, so the campsite no longer has an owner"
 
 /** Everything the steps of one campsite deletion share. */
 private class RemovalJob(

@@ -126,6 +126,18 @@ class EntrantSettingsController: ViewModel() {
             changeMessageFilterTo(record.entrantMessagesFilter)
         }
     }
+
+    /**
+     * Puts every entrant setting back to its starting value, including a held-back delivery
+     * change. Used when the profile these settings belonged to is gone.
+     */
+    fun resetToDefaults() {
+        _bookingSortSetting.value = "Newest first"
+        _inboxAlertsSetting.value = "All activity"
+        _messageFilterSetting.value = "Unread first"
+        _notificationSettings.value = listOf(NotificationSettings.PUSH)
+        _pendingDelivery.value = null
+    }
 }
 
 /**
@@ -193,6 +205,16 @@ class OwnerSettingsController: ViewModel() {
         if (record.ownerAvailabilityNotice.isNotEmpty()) {
             changeAvailabilityNoticeTo(record.ownerAvailabilityNotice)
         }
+    }
+
+    /**
+     * Puts every owner setting back to its starting value. Used when the profile these
+     * settings belonged to is gone.
+     */
+    fun resetToDefaults() {
+        _listingVisibilitySetting.value = "Visible to entrants"
+        _lotteryOpenSetting.value = true
+        _availabilityNoticeSetting.value = "Open calendar"
     }
 }
 
