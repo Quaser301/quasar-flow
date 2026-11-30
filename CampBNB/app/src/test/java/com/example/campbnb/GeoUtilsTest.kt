@@ -14,6 +14,7 @@ import com.example.campbnb.models.formatLatLng
 import com.example.campbnb.models.hasPin
 import com.example.campbnb.models.lineToGeoJson
 import com.example.campbnb.models.parseLatLng
+import com.example.campbnb.models.pinsBeyondRadius
 import com.example.campbnb.models.pinsToGeoJson
 import com.example.campbnb.models.pinsWithinRadius
 import com.example.campbnb.models.pointToGeoJson
@@ -164,5 +165,15 @@ class GeoUtilsTest {
     fun test_coordinates_are_written_longitude_first() {
         val json = pinsToGeoJson(listOf(MapPin("z", "Z", 8.0, 9.0)))
         assertTrue(json.indexOf("9") < json.indexOf("8"))
+    }
+
+    @Test
+    fun test_beyond_radius_is_the_complement_of_within_radius() {
+        val near = MapPin("near", "Near", 53.55, -113.50)
+        val far = MapPin("far", "Far", calgary.latitude, calgary.longitude)
+        val pins = listOf(near, far)
+
+        assertEquals(listOf(far), pinsBeyondRadius(pins, edmonton, 50.0))
+        assertEquals(emptyList<MapPin>(), pinsBeyondRadius(pins, edmonton, 300.0))
     }
 }
