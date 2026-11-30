@@ -26,6 +26,7 @@ import com.example.campbnb.controller.AdminController
 import com.example.campbnb.ui.components.BackArrow
 import com.example.campbnb.ui.components.GradientButton
 import com.example.campbnb.ui.theme.DeleteGradient
+import com.example.campbnb.ui.theme.ButtonGradient
 import com.example.campbnb.ui.shared.BarWithBackChevronAndHeaderCentered
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
@@ -179,6 +180,7 @@ fun AdminProfilesScreen(back: () -> Unit, userModel: UserModel, adminController:
     var openRowId by remember { mutableStateOf("") }
     var rowToDelete by remember { mutableStateOf<ProfileRow?>(null) }
     var ownerToRemove by remember { mutableStateOf<ProfileRow?>(null) }
+    var rowToPromote by remember { mutableStateOf<ProfileRow?>(null) }
     var imageRow by remember { mutableStateOf<ProfileRow?>(null) }
     var notice by remember { mutableStateOf("") }
 
@@ -211,6 +213,7 @@ fun AdminProfilesScreen(back: () -> Unit, userModel: UserModel, adminController:
                         },
                         onDelete = { rowToDelete = row },
                         onRemoveOwner = { ownerToRemove = row },
+                        onMakeAdmin = { rowToPromote = row },
                         onImageClick = { imageRow = row }
                     )
                 }
@@ -253,6 +256,28 @@ fun AdminProfilesScreen(back: () -> Unit, userModel: UserModel, adminController:
         )
     }
 
+    val promoteTarget = rowToPromote
+    if (promoteTarget != null) {
+        ConfirmRemovalDialog(
+            title = "Make this profile an admin?",
+            message = promoteTarget.nameLabel + " will become an admin and can then manage profiles, " +
+                    "campsites and reviews. Their existing data is kept.",
+            confirmLabel = "Make Admin",
+            reasonRequired = false,
+            showReason = false,
+            onConfirm = {
+                rowToPromote = null
+                adminController.makeAdmin(promoteTarget.userId) { success, message ->
+                    notice = message
+                    if (success) {
+                        openRowId = ""
+                    }
+                }
+            },
+            onDismiss = { rowToPromote = null }
+        )
+    }
+
     val ownerTarget = ownerToRemove
     if (ownerTarget != null) {
         ConfirmRemovalDialog(
@@ -283,6 +308,7 @@ private fun ProfileEntry(
     onToggleSettings: () -> Unit,
     onDelete: () -> Unit,
     onRemoveOwner: () -> Unit,
+    onMakeAdmin: () -> Unit,
     onImageClick: () -> Unit
 ) {
     Box(
@@ -358,6 +384,16 @@ private fun ProfileEntry(
                             .testTag("delete_profile_" + row.userId)
                     )
 
+                }
+                if (!row.isAdmin) {
+                    GradientButton(
+                        text = "Make Admin",
+                        onClick = onMakeAdmin,
+                        brush = ButtonGradient,
+                        modifier = Modifier
+                            .fillMaxWidth(0.75f)
+                            .testTag("make_admin_" + row.userId)
+                    )
                 }
             }
         }

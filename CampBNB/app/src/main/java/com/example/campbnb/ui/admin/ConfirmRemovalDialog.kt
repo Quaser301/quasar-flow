@@ -45,6 +45,7 @@ private val DangerRed = Color(0xFFB00020)
  * @param message What will happen, including that it cannot be undone.
  * @param confirmLabel The text of the red confirm button.
  * @param reasonRequired True if the admin must pick a reason before confirming.
+ * @param showReason False to hide the reason picker entirely (for actions that are not removals).
  * @param onConfirm Called with the picked reason (null if none was picked).
  * @param onDismiss Called when the admin cancels or taps outside the pop-up.
  */
@@ -54,6 +55,7 @@ fun ConfirmRemovalDialog(
     message: String,
     confirmLabel: String,
     reasonRequired: Boolean,
+    showReason: Boolean = true,
     onConfirm: (RemovalReason?) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -72,18 +74,20 @@ fun ConfirmRemovalDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(message)
-                Spacer(Modifier.height(12.dp))
-                Text(reasonHeading, fontSize = 14.sp)
-                for (option in RemovalReason.values()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("reason_" + option.name)
-                            .clickable { reason = option },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = reason == option, onClick = { reason = option })
-                        Text(option.label)
+                if (showReason) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(reasonHeading, fontSize = 14.sp)
+                    for (option in RemovalReason.values()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("reason_" + option.name)
+                                .clickable { reason = option },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = reason == option, onClick = { reason = option })
+                            Text(option.label)
+                        }
                     }
                 }
             }
