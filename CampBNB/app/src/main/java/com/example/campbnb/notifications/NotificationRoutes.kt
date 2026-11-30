@@ -33,7 +33,7 @@ object NotificationRoutes {
 
         NotificationType.CONFIRMATION ->
             when (n.audience) {
-                NotificationAudience.OWNER -> RESERVATIONS
+                NotificationAudience.OWNER -> "reservations/pending"
                 NotificationAudience.ENTRANT -> "bookings/active"
                 NotificationAudience.GENERAL -> NOTIFICATIONS
             }
@@ -44,7 +44,7 @@ object NotificationRoutes {
 
         NotificationType.CANCELLATION ->
             when (n.audience) {
-                NotificationAudience.OWNER -> RESERVATIONS
+                NotificationAudience.OWNER -> "reservations/cancelled"
                 NotificationAudience.ENTRANT -> "bookings/past"
                 NotificationAudience.GENERAL -> NOTIFICATIONS
             }
@@ -110,6 +110,10 @@ object NotificationRoutes {
      */
     fun screenFromIntentText(intentRoute: String): Screen? = when {
         intentRoute == RESERVATIONS -> Screen.Reservations()
+        intentRoute == "$RESERVATIONS/pending" ->
+            Screen.Reservations(initialFilter = ReservationFilter.PENDING)
+        intentRoute == "$RESERVATIONS/cancelled" ->
+            Screen.Reservations(initialFilter = ReservationFilter.CANCELLED)
         intentRoute == "bookings/lottery" ->
             Screen.Bookings(initialTab = ReservationsTab.LOTTERY)
         intentRoute == "bookings/active" ->

@@ -414,7 +414,7 @@ class LotteryController(
                     registrationStart = if (lottery.registrationStart > now) now
                     else lottery.registrationStart,
                     registrationEnd = now,
-                    bookingStart = closestTo(now,lottery.bookingStart, now + 1).toLong(),
+                    bookingStart = minOf(lottery.bookingStart, now + 1),
                     bookingEnd = if (lottery.bookingEnd < now)
                         startOfTodayUtc() + DAY_MILLIS - 1
                     else lottery.bookingEnd
@@ -474,21 +474,6 @@ class LotteryController(
             }
         )
     }
-
-    fun closestTo(target: Long, a: Long, vararg others: Long): Long {
-        var closest = a
-        var minDiff = abs(a - target)
-
-        for (num in others) {
-            val diff = abs(num - target)
-            if (diff < minDiff) {
-                minDiff = diff
-                closest = num
-            }
-        }
-        return closest
-    }
-
 
     private fun updateDrawnEntryStatuses(
         entries: List<WaitingListEntry>,

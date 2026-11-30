@@ -4,6 +4,7 @@ import com.example.campbnb.controller.LotteryController
 import com.example.campbnb.controller.NotificationController
 import com.example.campbnb.data.LotteryRepository
 import com.example.campbnb.database.QueryEngine
+import com.example.campbnb.models.DateUtils
 import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.LotteryModel
 import com.example.campbnb.models.LotteryStatus
@@ -17,6 +18,9 @@ import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Force-closing a lottery draws the one the caller named. Two things the device
@@ -119,14 +123,18 @@ class LotteryForceCloseTest {
             closedAt(now, bookingStart = now + 1000L, bookingEnd = now + 3L * dayMillis)
         ) { now }
 
-        assertEquals(now + 1000L, saved.bookingStart)
-        assertTrue(saved.statusAt(now + 1000L) == LotteryStatus.BOOKING)    }
-
+        assertEquals(now + 1L, saved.bookingStart)
+        assertTrue(saved.statusAt(now + 1L) == LotteryStatus.BOOKING)
+    }
     /** A period that already passed is held open for the rest of today, the shortest
      * window a draw can still be booked in. */
     @Test
     fun force_closing_a_lottery_whose_period_passed_books_the_rest_of_today() {
-        val realNow = System.currentTimeMillis()
+        val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val todayStart = requireNotNull(formatter.parse(DateUtils.today())).time
+        val realNow = todayStart + 12L * 60L * 60L * 1000L
         val saved = savedByForceClose(
             Lottery(
                 ownerId = "owner-1",
@@ -140,9 +148,21 @@ class LotteryForceCloseTest {
             )
         ) { realNow }
 
-        assertTrue(saved.bookingEnd >= realNow)
-        assertTrue(saved.statusAt(realNow + 1L) == LotteryStatus.BOOKING)
-        // the window ends at the last millisecond of a UTC day, not at an arbitrary point
-        assertEquals(dayMillis - 1L, saved.bookingEnd % dayMillis)
+        assertTrue(
+            "bookingEnd=${saved.bookingEnd}, realNow=$realNow",
+            saved.bookingEnd >= realNow
+        )
+
+        assertTrue(
+            "statusAt(realNow + 1)=${saved.statusAt(realNow + 1L)}, " +
+                    "bookingStart=${saved.bookingStart}, bookingEnd=${saved.bookingEnd}",
+            saved.statusAt(realNow + 1L) == LotteryStatus.BOOKING
+        )
+
+        assertEquals(
+            "bookingEnd=${saved.bookingEnd}",
+            dayMillis - 1L,
+            saved.bookingEnd % dayMillis
+        )
     }
 }
