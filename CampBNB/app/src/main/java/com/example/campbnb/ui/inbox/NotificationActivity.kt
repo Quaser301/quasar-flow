@@ -36,6 +36,10 @@ import androidx.compose.ui.unit.sp
 import com.example.campbnb.models.Notification
 import com.example.campbnb.models.NotificationStatus
 import com.example.campbnb.notifications.NotificationPermissionCard
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.campbnb.notifications.NotificationRoutes
 
 @Composable
 fun NotificationInboxScreen(
@@ -101,12 +105,20 @@ fun NotificationInboxScreen(
                             items = current.items,
                             key = { it.id }
                         ) { notification ->
+                            // Only a notice with business on another screen leaves the
+                            // inbox; every other one expands here so it can be read.
+                            var expanded by remember(notification.id) { mutableStateOf(false) }
                             NotificationRow(
                                 notification = notification,
+                                expanded = expanded,
                                 deleteNotice = deleteNotice
                             ) {
                                 viewModel.open(notification)
-                                navToNotification(notification)
+                                if (NotificationRoutes.opensScreen(notification)) {
+                                    navToNotification(notification)
+                                } else {
+                                    expanded = !expanded
+                                }
                             }
                             HorizontalDivider()
                         }
@@ -120,6 +132,7 @@ fun NotificationInboxScreen(
 @Composable
 private fun NotificationRow(
     notification: Notification,
+    expanded: Boolean = false,
     deleteNotice: ((String, (removed: Boolean) -> Unit) -> Unit)? = null,
     onClick: () -> Unit
 ) {
@@ -156,7 +169,8 @@ private fun NotificationRow(
             Text(
                 text = notification.message,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 3,
+                // A tapped notice with nowhere else to go shows its whole message.
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis
             )
             Text(

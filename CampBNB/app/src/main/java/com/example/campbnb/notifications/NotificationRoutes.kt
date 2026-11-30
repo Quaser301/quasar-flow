@@ -40,12 +40,7 @@ object NotificationRoutes {
 
         NotificationType.LOSE -> "bookings/lottery"
 
-        // A waitlist notice an owner sent carries the entrant's lottery: it opens the
-        // Lottery tab. Any other owner notice opens the notices view.
-        NotificationType.OWNER_NOTICE ->
-            if (n.audience == NotificationAudience.ENTRANT && n.lotteryId.isNotBlank())
-                "bookings/lottery"
-            else NOTIFICATIONS
+        NotificationType.OWNER_NOTICE -> NOTIFICATIONS
 
         NotificationType.CANCELLATION ->
             when (n.audience) {
@@ -58,6 +53,30 @@ object NotificationRoutes {
         NotificationType.MESSAGE ->
             if (n.reservationId.isNotBlank()) "$CHAT/${n.reservationId}" else
                 MESSAGES
+    }
+
+    /**
+     * Whether tapping [n] in the inbox should leave the inbox for [screenFor]'s screen.
+     *
+     * Only a notice with business on another screen moves there: a lottery win needs the
+     * entrant to answer it, an invitation needs the owner to accept it, and a message
+     * opens its chat. Every other notice, such as an owner's waitlist notice, a lottery
+     * loss or a reservation update, has nothing to do elsewhere: the inbox expands it in
+     * place so it can be read, and a second tap folds it back.
+     *
+     * @param n The tapped notification.
+     * @return True when the tap navigates; false when the inbox expands the notice instead.
+     */
+    fun opensScreen(n: Notification): Boolean = when (n.type) {
+        NotificationType.WIN,
+        NotificationType.INVITE,
+        NotificationType.MESSAGE -> true
+
+        NotificationType.LOSE,
+        NotificationType.CONFIRMATION,
+        NotificationType.CANCELLATION,
+        NotificationType.REJECTION,
+        NotificationType.OWNER_NOTICE -> false
     }
 
     /**
@@ -87,10 +106,7 @@ object NotificationRoutes {
         NotificationType.LOSE ->
             Screen.Bookings(initialTab = ReservationsTab.LOTTERY)
 
-        NotificationType.OWNER_NOTICE ->
-            if (n.audience == NotificationAudience.ENTRANT && n.lotteryId.isNotBlank())
-                Screen.Bookings(initialTab = ReservationsTab.LOTTERY)
-            else Screen.Notifications
+        NotificationType.OWNER_NOTICE -> Screen.Notifications
 
         NotificationType.CANCELLATION ->
             when (n.audience) {
