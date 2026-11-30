@@ -377,6 +377,7 @@ fun ProfileScreen(
 
     if (showDeleteDialog) {
         DeleteProfileDialog(
+            role = role,
             isDeleting = isDeleting,
             onConfirm = onDeleteProfile,
             onDismiss = { if (!isDeleting) showDeleteDialog = false }
@@ -399,35 +400,62 @@ private fun ProfileRow(label: String, onClick: () -> Unit) {
     }
 }
 
+/** What deleting a profile takes with it, one line each, as the confirmation dialog tells [role]. */
+private fun deletionConsequencesFor(role: UserRole): List<String> {
+    if (role == UserRole.OWNER) {
+        return listOf(
+            "Your profile, your campsites and your lotteries will be permanently removed.",
+            "Reservations at your campsites will be cancelled, and everyone connected to them will be told.",
+            "Your own ratings, waiting-list entries and upcoming reservations will be removed too."
+        )
+    }
+    return listOf(
+        "Your profile and your ratings will be permanently removed.",
+        "You will be taken off every waiting list, and your upcoming reservations will be cancelled."
+    )
+}
+
 @Composable
 private fun DeleteProfileDialog(
+    role: UserRole,
     isDeleting: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var typed by remember { mutableStateOf("") }
+    // Admin profiles cannot be deleted from the app, so there is nothing to confirm.
+    val canDelete = role != UserRole.ADMIN
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Delete your profile?") },
         text = {
             Column {
-                Text("This can't be undone. Your information will be permanently removed.")
-                Spacer(Modifier.height(12.dp))
-                Text("Type $DELETE_PHRASE to confirm.", fontSize = 13.sp)
-                OutlinedTextField(
-                    value = typed,
-                    onValueChange = { typed = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (!canDelete) {
+                    Text("Admin profiles can't be deleted from the app.")
+                } else {
+                    Text("This can't be undone.", fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    for (line in deletionConsequencesFor(role)) {
+                        Text("•  $line", fontSize = 14.sp)
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("Type $DELETE_PHRASE to confirm.", fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = typed,
+                        onValueChange = { typed = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
                 // case-sensitive match, like GitHub's repo deletion
-                enabled = typed == DELETE_PHRASE && !isDeleting
+                enabled = canDelete && typed == DELETE_PHRASE && !isDeleting
             ) {
                 Text(if (isDeleting) "Deleting…" else "Delete", color = DeleteRed)
             }

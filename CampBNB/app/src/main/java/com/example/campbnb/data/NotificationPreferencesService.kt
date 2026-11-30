@@ -46,6 +46,15 @@ interface NotificationPreferencesService {
         enabled: List<NotificationSettings>,
         onDone: (Result<Unit>) -> Unit
     )
+
+    /**
+     * Forgets everything saved for [userId], so a profile created later on this device
+     * starts from the default settings. Called when the user's profile is deleted. The
+     * default does nothing, for services that keep nothing.
+     */
+    fun clearNotificationSettings(userId: String, onDone: (Result<Unit>) -> Unit) {
+        onDone(Result.success(Unit))
+    }
 }
 
 class NoNotificationPreferencesService : NotificationPreferencesService {
@@ -98,6 +107,11 @@ class InMemoryNotificationPreferencesService : NotificationPreferencesService {
         stored[userId] = enabled
         onDone(Result.success(Unit))
     }
+
+    override fun clearNotificationSettings(userId: String, onDone: (Result<Unit>) -> Unit) {
+        stored.remove(userId)
+        onDone(Result.success(Unit))
+    }
 }
 
 class FirestoreNotificationPreferencesService(
@@ -148,6 +162,22 @@ class FirestoreNotificationPreferencesService(
                 onDone(Result.success(Unit))
             } else {
                 onDone(Result.failure(Exception("Could not save notification preferences")))
+            }
+        }
+    }
+
+    override fun clearNotificationSettings(userId: String, onDone: (Result<Unit>) -> Unit) {
+        // Drop the remembered copy too, so the old choices are not read back as current.
+        stored.remove(userId)
+        if (userId.isBlank()) {
+            onDone(Result.success(Unit))
+            return
+        }
+        writeEngine.delete(userId) { result ->
+            if (result.isSuccess) {
+                onDone(Result.success(Unit))
+            } else {
+                onDone(Result.failure(Exception("Could not clear notification preferences")))
             }
         }
     }

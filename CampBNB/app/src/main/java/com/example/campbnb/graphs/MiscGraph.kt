@@ -11,6 +11,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.example.campbnb.Screen
+import com.example.campbnb.controller.AdminController
 import com.example.campbnb.controller.UserController
 import com.example.campbnb.database.Database
 import com.example.campbnb.data.AppSettingsService
@@ -38,6 +39,8 @@ fun NavGraphBuilder.MiscGraph(
 
     userModel: UserModel,
     userRepository: UserRepository,
+    // Deletes the signed-in user's own profile together with the data that belongs to it.
+    adminController: AdminController,
 
     appViewSettings: AppViewSettingController,
     entrantSettings: EntrantSettingsController,
@@ -133,17 +136,12 @@ fun NavGraphBuilder.MiscGraph(
                 val current = userModel.currentUser
                 if (current != null && !isDeleting) {
                     isDeleting = true
-                    Database.Users.writeEngine().delete(current.id) { result ->
+                    adminController.deleteOwnProfile { deleted, message ->
                         isDeleting = false
-                        if (result.isSuccess) {
-                            userModel.setCurrentUser(null)
-                            navToStart()
-                        } else {
-                            Toast.makeText(
-                                context,
-                                "Couldn't delete your profile. Try again.",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                        // On success the app's removal watcher signs the user out and
+                        // returns to the start screen, so nothing more is done here.
+                        if (!deleted) {
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

@@ -49,6 +49,15 @@ interface AppSettingsService {
         availabilityNotice: String,
         onDone: (Result<Unit>) -> Unit
     )
+
+    /**
+     * Forgets everything saved for [userId], so a profile created later on this device
+     * starts from the defaults. Called when the user's profile is deleted. The default does
+     * nothing, for services that keep nothing.
+     */
+    fun clearAppSettings(userId: String, onDone: (Result<Unit>) -> Unit) {
+        onDone(Result.success(Unit))
+    }
 }
 
 class NoAppSettingsService : AppSettingsService {
@@ -170,6 +179,11 @@ class InMemoryAppSettingsService : AppSettingsService {
         stored[userId] = current
         onDone(Result.success(Unit))
     }
+
+    override fun clearAppSettings(userId: String, onDone: (Result<Unit>) -> Unit) {
+        stored.remove(userId)
+        onDone(Result.success(Unit))
+    }
 }
 
 class FirestoreAppSettingsService(
@@ -275,5 +289,21 @@ class FirestoreAppSettingsService(
         current.ownerAvailabilityNotice = availabilityNotice
         stored[userId] = current
         saveMerged(userId, onDone)
+    }
+
+    override fun clearAppSettings(userId: String, onDone: (Result<Unit>) -> Unit) {
+        // Drop the remembered copy too, or the next save would write the old values back.
+        stored.remove(userId)
+        if (userId.isBlank()) {
+            onDone(Result.success(Unit))
+            return
+        }
+        writeEngine.delete(userId) { result ->
+            if (result.isSuccess) {
+                onDone(Result.success(Unit))
+            } else {
+                onDone(Result.failure(Exception("Could not clear app settings")))
+            }
+        }
     }
 }
