@@ -101,9 +101,8 @@ fun NavGraphBuilder.startupGraph(
             RoleSelectScreen(
                 onRoleSelected = { role ->
                     val targetView = when (role) {
-                        UserRole.ADMIN -> AppView.AdminView
                         UserRole.OWNER -> AppView.OwnerView
-                        UserRole.CAMPER -> AppView.EntrantView
+                        else -> AppView.EntrantView
                     }
                     // The role the user names is recorded on their profile through the
                     // controller, so the owner's own sent notices and an admin's
@@ -111,9 +110,8 @@ fun NavGraphBuilder.startupGraph(
                     // owner who signed up here was being built as an entrant).
                     // The save is best-effort: the view still switches if it fails.
                     val chosenRole = when (role) {
-                        UserRole.ADMIN -> Role.ADMIN
                         UserRole.OWNER -> Role.OWNER
-                        UserRole.CAMPER -> Role.ENTRANT
+                        else -> Role.ENTRANT
                     }
                     // The view switch and Home wait for the save, so the profile is
                     // already carrying the role by the time Home first draws its tabs
@@ -122,6 +120,11 @@ fun NavGraphBuilder.startupGraph(
                         // Only the admin role is refused outright (the device is not
                         // registered as an admin); the other roles still switch view
                         // when their save fails, as before.
+
+                        if (role == UserRole.ADMIN) {
+                            changeAppViewTo(AppView.AdminView)
+                        }
+
                         if (granted || role != UserRole.ADMIN) {
                             changeAppViewTo(targetView)
                             navToHomePage(role)
