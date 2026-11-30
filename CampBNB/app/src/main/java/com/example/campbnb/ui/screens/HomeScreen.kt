@@ -6,15 +6,33 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MailOutline
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,32 +52,34 @@ import com.example.campbnb.ui.theme.FieldGrey
 import com.example.campbnb.viewModels.AppView
 import com.example.campbnb.viewModels.AppViewSetting
 
-/** One circle in the bottom bar. */
-data class HomeTab(val label: String, val destination: Screen)
+
+/**
+* One circle in the bottom bar. The circle shows [icon]; [label] is the hover tooltip
+* (long-press on a touch screen) and the accessibility description.
+*/
+data class HomeTab(val label: String, val destination: Screen, val icon: ImageVector)
 
 /** The bottom bar tabs for each role, in display order. Explore is always first. */
 fun tabsFor(role: UserRole): List<HomeTab> = when (role) {
     UserRole.CAMPER -> listOf(
-        HomeTab("Explore", Screen.Explore),
-        HomeTab("Reservations", Screen.Bookings()),
-        HomeTab("Inbox", Screen.Inbox),
-        HomeTab("Profile", Screen.Profile)
+        HomeTab("Explore", Screen.Explore, Icons.Filled.Search),
+        HomeTab("Reservations", Screen.Bookings(), Icons.Filled.DateRange),
+        HomeTab("Inbox", Screen.Inbox, Icons.Filled.Email),
+        HomeTab("Profile", Screen.Profile, Icons.Filled.Person)
     )
     UserRole.OWNER -> listOf(
-        HomeTab("Explore", Screen.Explore),
-        HomeTab("My Campsites", Screen.MyCampsites),
-        HomeTab("Inbox", Screen.Inbox),
-        HomeTab("Profile", Screen.Profile)
+        HomeTab("Explore", Screen.Explore, Icons.Filled.Search),
+        HomeTab("My Campsites", Screen.MyCampsites, Icons.Filled.Home),
+        HomeTab("Inbox", Screen.Inbox, Icons.Filled.Email),
+        HomeTab("Profile", Screen.Profile, Icons.Filled.Person)
     )
-    // An admin acts as an owner, so their bar carries their own Profile alongside the
-    // admin's own views.
     UserRole.ADMIN -> listOf(
-        HomeTab("Explore", Screen.Explore),
-        HomeTab("Message Logs", Screen.AdminMessages),
-        HomeTab("Images", Screen.AdminImages),
-        HomeTab("Profiles", Screen.AdminProfileView),
-        HomeTab("Notification Logs", Screen.AdminNotificationView),
-        HomeTab("Profile", Screen.Profile)
+        HomeTab("Explore", Screen.Explore, Icons.Filled.Search),
+        HomeTab("Message Logs", Screen.AdminMessages, Icons.Filled.MailOutline),
+        HomeTab("Images", Screen.AdminImages, Icons.Filled.Star),
+        HomeTab("Profiles", Screen.AdminProfileView, Icons.Filled.AccountBox),
+        HomeTab("Notification Logs", Screen.AdminNotificationView, Icons.Filled.Notifications),
+        HomeTab("Profile", Screen.Profile, Icons.Filled.Person)
     )
 }
 
@@ -171,7 +191,7 @@ fun RoleBottomBar(
             } == true
 
             NavCircle(
-                tab.label,
+                tab,
                 selected = isSelected,
                 edgeDp = navCircleEdgeDp(tabs.size)
             ) { onSelect(tab) }
@@ -206,7 +226,7 @@ fun RoleBottomBar(
     ) {
         tabs.forEachIndexed { index, tab ->
             NavCircle(
-                tab.label,
+                tab,
                 selected = index == selectedIndex,
                 edgeDp = navCircleEdgeDp(tabs.size)
             ) { onSelect(tab.destination) }
@@ -219,26 +239,32 @@ fun RoleBottomBar(
 // eight of them no longer fit across the page and the last tabs are clipped out.
 private fun navCircleEdgeDp(tabCount: Int): Float = if (tabCount > 6) 40f else 52f
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NavCircle(label: String, selected: Boolean, edgeDp: Float = 52f, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(edgeDp.dp)
-            .clip(CircleShape)
-            .background(if (selected) Color.White else FieldGrey)
-            .testTag("home_tab")
-            .clickable(onClick = onClick)
-            .padding(2.dp),
-        contentAlignment = Alignment.Center
+private fun NavCircle(tab: HomeTab, selected: Boolean, edgeDp: Float = 52f, onClick: () -> Unit) {
+    TooltipBox(
+        // The default plain-tooltip position sits above the anchor.
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(tab.label, fontSize = 12.sp) } },
+        state = rememberTooltipState()
     ) {
-        Text(
-            label,
-            fontSize = 9.sp,
-            lineHeight = 10.sp,
-            maxLines = 2,
-            textAlign = TextAlign.Center,
-            color = Color.Black
-        )
+        Box(
+            Modifier
+                .size(edgeDp.dp)
+                .clip(CircleShape)
+                .background(if (selected) Color.White else FieldGrey)
+                .testTag("home_tab")
+                .semantics { contentDescription = tab.label }
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = tab.icon,
+                contentDescription = null, // the Box above already carries the label
+                tint = if (selected) Color(0xFF2E5E1E) else Color.Black,
+                modifier = Modifier.size((edgeDp * 0.5f).dp)
+            )
+        }
     }
 }
 
