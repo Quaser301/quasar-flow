@@ -1,5 +1,6 @@
 package com.example.campbnb.controller
 
+import android.util.Log
 import com.example.campbnb.data.UserRepository
 import com.example.campbnb.models.Role
 import com.example.campbnb.models.User
@@ -95,6 +96,7 @@ class UserController(
         }
         val newRoles = user.roles.toMutableList()
         newRoles.add(role)
+        Log.d("DEBUG", "Gave $role to ${user.id}")
         saveUser(user.copy(roles = newRoles), "Role added", "Could not save your role", onDone)
     }
 

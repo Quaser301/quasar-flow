@@ -1,5 +1,6 @@
 package com.example.campbnb.ui.screens
 
+import android.util.Patterns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,8 +69,12 @@ fun SignUpScreen(
     onSignUp: (email: String, username: String, phoneNumber: String) -> Unit,
 ) {
     var email by remember { mutableStateOf("") }
+    var emailWarning by remember { mutableStateOf<String?>(null) }
+
     var username by remember { mutableStateOf("") }
+
     var phoneNumber by remember { mutableStateOf("") }
+    var phoneNumberWarning by remember { mutableStateOf<String?>(null) }
 
     AuthScaffold {
         Column(
@@ -93,16 +98,29 @@ fun SignUpScreen(
             Spacer(Modifier.height(20.dp))
 
             GreyField(email, { email = it }, "Enter email address...", KeyboardType.Email)
+            Text(emailWarning ?: "" , Modifier.padding(6.dp))
+
             Spacer(Modifier.height(12.dp))
             GreyField(username, { username = it }, "Create Username...")
             Spacer(Modifier.height(12.dp))
+
             GreyField(phoneNumber, { phoneNumber = it }, "Enter phone number...", KeyboardType.Phone)
+            Text(phoneNumberWarning ?: "", Modifier.padding(6.dp))
             Spacer(Modifier.height(24.dp))
+
 
             GradientButton(
                 text = "Sign Up",
                 enabled = email.isNotBlank() && username.isNotBlank() && phoneNumber.isNotBlank(),
-                onClick = { onSignUp(email, username, phoneNumber) }
+                onClick = {
+                    emailWarning =
+                        if (!Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) "Enter a valid email." else null
+                    phoneNumberWarning = validatePhone(phoneNumber)
+
+                    if (emailWarning == null && phoneNumberWarning == null) {
+                        onSignUp(email, username, phoneNumber)
+                    }
+                }
             )
             Spacer(Modifier.height(16.dp))
 
