@@ -2,9 +2,13 @@ package com.example.campbnb
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -12,8 +16,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.example.campbnb.models.RemovalReason
 import com.example.campbnb.ui.components.UserRole
-import com.example.campbnb.ui.details.CampsiteDetails
-import com.example.campbnb.ui.details.CampsiteDetailsScreen
+import com.example.campbnb.ui.screens.CampsiteDetails
+import com.example.campbnb.ui.screens.CampsiteDetailsScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,7 +36,9 @@ class CampsiteDetailsScreenUiTest {
         tags = listOf("Fire pit", "Lakeside", "Parking", "Pet friendly"),
         capacityGuests = 6,
         location = "Banff",
-        description = "A quiet spot by the water."
+        description = "A quiet spot by the water.",
+        price = 65.0,
+        cancellationPolicy = "Free cancellation up to 48 hours before check-in."
     )
 
     @Test
@@ -197,5 +203,148 @@ class CampsiteDetailsScreenUiTest {
         composeRule.onNodeWithTag("reason_" + RemovalReason.SPAM_OR_FAKE.name).performClick()
         composeRule.onNodeWithTag("confirm_removal").performClick()
         assertEquals(RemovalReason.SPAM_OR_FAKE, reasonGiven)
+    }
+
+    // ---- Price, cancellation policy and the separate cards ----
+
+    @Test
+    fun thePriceCard_showsThePricePerNight() {
+        composeRule.setContent {
+            CampsiteDetailsScreen(
+                role = UserRole.CAMPER,
+                campsite = campsite,
+                onBack = {},
+                onTabSelected = {}
+            )
+        }
+        composeRule.onNodeWithTag("details_price").performScrollTo().assertTextEquals("\$65.00 / night")
+    }
+
+    @Test
+    fun aCampsiteWithNoPrice_saysThePriceIsNotListed() {
+        composeRule.setContent {
+            CampsiteDetailsScreen(
+                role = UserRole.CAMPER,
+                campsite = campsite.copy(price = 0.0),
+                onBack = {},
+                onTabSelected = {}
+            )
+        }
+        composeRule.onNodeWithTag("details_price").performScrollTo().assertTextEquals("Price not listed")
+    }
+
+    @Test
+    fun theCancellationPolicyButton_opensThePolicy_andCloseDismissesIt() {
+        composeRule.setContent {
+            CampsiteDetailsScreen(
+                role = UserRole.OWNER,
+                campsite = campsite,
+                onBack = {},
+                onTabSelected = {}
+            )
+        }
+        composeRule.onNodeWithTag("cancellation_policy_text").assertDoesNotExist()
+        composeRule.onNodeWithTag("cancellation_policy_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cancellation_policy_text")
+            .assertTextEquals("Free cancellation up to 48 hours before check-in.")
+        composeRule.onNodeWithTag("cancellation_policy_close").performClick()
+        composeRule.onNodeWithTag("cancellation_policy_text").assertDoesNotExist()
+    }
+
+    @Test
+    fun aBlankCancellationPolicy_showsANoteInstead() {
+        composeRule.setContent {
+            CampsiteDetailsScreen(
+                role = UserRole.CAMPER,
+                campsite = campsite.copy(cancellationPolicy = ""),
+                onBack = {},
+                onTabSelected = {}
+            )
+        }
+        composeRule.onNodeWithTag("cancellation_policy_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cancellation_policy_text")
+            .assertTextEquals("The owner has not provided a cancellation policy for this campsite.")
+    }
+
+    @Test
+    fun aVeryLongCancellationPolicy_stillLeavesTheCloseButtonOnScreen() {
+        val longPolicy = "Cancel early to get your money back. ".repeat(300)
+        composeRule.setContent {
+            CampsiteDetailsScreen(
+                role = UserRole.CAMPER,
+                campsite = campsite.copy(cancellationPolicy = longPolicy),
+                onBack = {},
+                onTabSelected = {}
+            )
+        }
+        composeRule.onNodeWithTag("cancellation_policy_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cancellation_policy_close").assertIsDisplayed()
+        composeRule.onNodeWithTag("cancellation_policy_close").performClick()
+        composeRule.onNodeWithTag("cancellation_policy_text").assertDoesNotExist()
+    }
+
+    @Test
+    fun aCamper_getsSeparateLotteryAndRatingCards() {
+        composeRule.setContent {
+            CampsiteDetailsScreen(
+                role = UserRole.CAMPER,
+                campsite = campsite,
+                onBack = {},
+                onTabSelected = {},
+                lotteryContent = { Text("Lottery probe", modifier = Modifier.testTag("lottery_probe")) },
+                entrantContent = { Text("Rating probe", modifier = Modifier.testTag("rating_probe")) }
+            )
+        }
+        composeRule.onNodeWithTag("lottery_probe").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("rating_probe").performScrollTo().assertIsDisplayed()
+
+        // The lottery status lives in the lottery card and the rating in the rating card.
+        composeRule.onNode(hasTestTag("lottery_card") and hasAnyDescendant(hasTestTag("lottery_probe"))).assertExists()
+        composeRule.onNode(hasTestTag("lottery_card") and hasAnyDescendant(hasTestTag("rating_probe"))).assertDoesNotExist()
+        composeRule.onNode(hasTestTag("rating_card") and hasAnyDescendant(hasTestTag("rating_probe"))).assertExists()
+        composeRule.onNode(hasTestTag("rating_card") and hasAnyDescendant(hasTestTag("lottery_probe"))).assertDoesNotExist()
+    }
+
+    @Test
+    fun theLotteryBadge_saysOpenOrClosed() {
+        var open = true
+        composeRule.setContent {
+            CampsiteDetailsScreen(
+                role = UserRole.CAMPER,
+                campsite = campsite,
+                onBack = {},
+                onTabSelected = {},
+                lotteryButtonEnabled = open
+            )
+        }
+        composeRule.onNodeWithTag("lottery_badge").performScrollTo().assertTextEquals("OPEN")
+    }
+
+    @Test
+    fun theLotteryBadge_saysClosed_whenThereIsNoActiveLottery() {
+        composeRule.setContent {
+            CampsiteDetailsScreen(
+                role = UserRole.CAMPER,
+                campsite = campsite,
+                onBack = {},
+                onTabSelected = {},
+                lotteryButtonEnabled = false
+            )
+        }
+        composeRule.onNodeWithTag("lottery_badge").performScrollTo().assertTextEquals("CLOSED")
+    }
+
+    @Test
+    fun anOwnerAndAnAdmin_seeNeitherTheLotteryCardNorTheRatingCard() {
+        composeRule.setContent {
+            CampsiteDetailsScreen(
+                role = UserRole.OWNER,
+                campsite = campsite,
+                onBack = {},
+                onTabSelected = {}
+            )
+        }
+        composeRule.onNodeWithTag("lottery_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("rating_card").assertDoesNotExist()
     }
 }

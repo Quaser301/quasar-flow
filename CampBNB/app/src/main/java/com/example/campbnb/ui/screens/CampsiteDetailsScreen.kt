@@ -1,6 +1,7 @@
-package com.example.campbnb.ui.details
+package com.example.campbnb.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,8 +10,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -66,7 +70,11 @@ data class CampsiteDetails(
     val capacityGuests: Int = 0,
     val location: String = "",
     val description: String = "",
-    val imageUrl: String = ""
+    val imageUrl: String = "",
+    // Price per night in dollars (0.0 means the owner never set one).
+    val price: Double = 0.0,
+    // The owner's own words about cancelling a stay; empty if they wrote none.
+    val cancellationPolicy: String = ""
 )
 
 /** Stand-in data until a controller supplies real campsite details. */
@@ -80,12 +88,30 @@ fun placeholderDetails(id: String) = CampsiteDetails(
     capacityGuests = 6,
     location = "123 Nowhereville",
     description = "Lorem ipsum dansum wopan gangnam style hello my name is its actually " +
-            "couture doe at dat mean merchant. But if he said would yes would go. I would actually like to."
+            "couture doe at dat mean merchant. But if he said would yes would go. I would actually like to.",
+    price = 65.0,
+    cancellationPolicy = "Free cancellation up to 48 hours before your stay."
 )
 
-// Soft green used behind the info cards, the tag chips and the rating box.
+/** The price shown on the price card, such as "$65.00 / night", or a note if none was set. */
+fun priceText(price: Double): String {
+    if (price <= 0.0) {
+        return "Price not listed"
+    }
+    return String.format(Locale.US, "\$%.2f / night", price)
+}
+
+// Soft green used behind the info cards and the tag chips.
 private val CardTint = Color(0xFFF2F7EE)
 private val BodyGrey = Color(0xFF4A4A4A)
+
+// Card colours for the sections of the page.
+private val CardBorder = Color(0xFFE3EBDD)
+private val LotteryOpenTint = Color(0xFFE3F4DA)
+private val LotteryClosedTint = Color(0xFFF1F1F1)
+private val LotteryClosedPill = Color(0xFF9E9E9E)
+private val RateTint = Color(0xFFFFF6DD)
+private val RateBorder = Color(0xFFF6E3A8)
 
 /** How many words a chip section shows before its "View all" button opens the rest. */
 private const val SECTION_WORDS_SHOWN = 3
@@ -93,10 +119,12 @@ private const val SECTION_WORDS_SHOWN = 3
 /**
  * Details page for one campsite, opened from an image in Explore or Search.
  *
- * The layout is the same for every role: a green header with the campsite's name, its rating,
- * capacity and location cards, the listing's tags and its amenities as two separate chip
- * sections, and the description. Campers also get a card with the
- * rating and review boxes and the lottery status (the content passed in as [entrantContent]).
+ * The layout is the same for every role: a green header with the campsite's name, then a column
+ * of cards: the rating, the price (with a button that opens the cancellation policy), the
+ * capacity and location, the listing's tags and its amenities as two separate chip sections, and
+ * the description. Campers also get two cards of their own: the lottery status (the content
+ * passed in as [lotteryContent]) and the rating and review boxes (the content passed in as
+ * [entrantContent]).
  *
  * The role's action sits in its own strip under the scrolling content, so nothing can slide
  * underneath it:
@@ -127,7 +155,9 @@ private const val SECTION_WORDS_SHOWN = 3
  * @param reviewsContent The reviews screen. "See all reviews" swaps it in for the details (the
  *     role's bottom bar stays); it gets a function that closes it and shows the details again.
  *     The system back button closes it too.
- * @param entrantContent Shown to campers in a card under the description.
+ * @param entrantContent Shown to campers in their own "rating and review" card.
+ * @param lotteryContent Shown to campers in their own "lottery" card, whose colour and badge
+ *     follow [lotteryButtonEnabled] (open when the campsite has an active lottery).
  */
 @Composable
 fun CampsiteDetailsScreen(
@@ -148,6 +178,7 @@ fun CampsiteDetailsScreen(
     mapPins: List<MapPin> = emptyList(),
     reviewsContent: @Composable (onClose: () -> Unit) -> Unit = {},
     entrantContent: @Composable () -> Unit = {},
+    lotteryContent: @Composable () -> Unit = {},
     // The attributes an admin may actually take out of the listing: both the tags the
     // page shows and the amenities it shows, since choosing either one deletes that one.
     // The app names the removable words rather than the menu guessing from what is drawn.
@@ -156,6 +187,7 @@ fun CampsiteDetailsScreen(
     val tabs = remember(role) { tabsFor(role) }
     var showAllTags by remember { mutableStateOf(false) }
     var showAllAmenities by remember { mutableStateOf(false) }
+    var showCancellationPolicy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var lotteryMenuOpen by remember { mutableStateOf(false) }
     var imageSettingsOpen by remember { mutableStateOf(false) }
@@ -210,7 +242,7 @@ fun CampsiteDetailsScreen(
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     DetailsHeader(
                         campsite.name,
@@ -221,15 +253,20 @@ fun CampsiteDetailsScreen(
 
                     Column(
                         Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        RatingRow(
+                        RatingCard(
                             rating = campsite.rating,
                             reviewCount = campsite.reviewCount,
                             onSeeReviews = {
                                 showReviews = true
                                 onSeeReviews()
                             }
+                        )
+
+                        PriceCard(
+                            price = campsite.price,
+                            onShowPolicy = { showCancellationPolicy = true }
                         )
 
                         Row(
@@ -241,12 +278,18 @@ fun CampsiteDetailsScreen(
                         }
 
                         if (hasPin(mapPins, campsite.id)) {
-                            TextButton(
-                                modifier = Modifier.testTag("details_view_on_map"),
-                                onClick = { showMap = true }
+                            OutlinedButton(
+                                onClick = { showMap = true },
+                                modifier = Modifier.fillMaxWidth().testTag("details_view_on_map"),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.5.dp, ButtonEnd)
                             ) {
-                                Text("View on map")
+                                Text("View on map", color = ButtonEnd, fontWeight = FontWeight.Bold)
                             }
+                        }
+
+                        if (role == UserRole.CAMPER) {
+                            LotteryCard(lotteryOpen = lotteryButtonEnabled, content = lotteryContent)
                         }
 
                         ChipSection("Tags", campsite.tags, "tags", { showAllTags = true })
@@ -256,15 +299,7 @@ fun CampsiteDetailsScreen(
                         AboutSection(campsite.description)
 
                         if (role == UserRole.CAMPER) {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(CardTint)
-                                    .padding(16.dp)
-                            ) {
-                                entrantContent()
-                            }
+                            RateCard(content = entrantContent)
                         }
                     }
                 }
@@ -343,6 +378,14 @@ fun CampsiteDetailsScreen(
             stored = campsite.imageUrl,
             onRemove = onRemoveImage,
             onDismiss = { imageSettingsOpen = false }
+        )
+    }
+
+    if (showCancellationPolicy) {
+        CancellationPolicyDialog(
+            campsiteName = campsite.name,
+            policy = campsite.cancellationPolicy,
+            onClose = { showCancellationPolicy = false }
         )
     }
 
@@ -461,7 +504,6 @@ fun CampsiteDetailsScreen(
  * picture, or while the picture is still decoding or if it can't be decoded.
  *
  * @param imageData The campsite's picture as stored text (CampsiteDetails.imageUrl); empty if none.
- * @param imageData The campsite's picture as stored text (CampsiteDetails.imageUrl); empty if none.
  * @param onImageClick Called when the picture is tapped; null when it is not clickable (only
  * an admin can, to remove it, US 03.03.01).
  */
@@ -514,35 +556,141 @@ private fun DetailsHeader(name: String, imageData: String, onBack: () -> Unit, o
     }
 }
 
-/** The average as a number and five stars, with the link that opens the reviews screen. */
+/**
+ * A white rounded card with a soft shadow and a thin border: the building block every
+ * section of the page sits in. The content is laid out top to bottom inside it.
+ */
 @Composable
-private fun RatingRow(rating: Double, reviewCount: Int, onSeeReviews: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (reviewCount > 0) {
-            Text(String.format(Locale.US, "%.1f", rating), fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(10.dp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(5) { i ->
-                val filled = i < rating.roundToInt()
-                Box(
-                    Modifier.size(22.dp).clip(CircleShape).background(if (filled) StarTeal else FieldGrey),
-                    contentAlignment = Alignment.Center
-                ) { StarGlyph(Modifier.size(13.dp)) }
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Text(
-            "See all $reviewCount reviews",
-            fontSize = 12.sp,
-            color = LinkBlue,
-            textDecoration = TextDecoration.Underline,
-            modifier = Modifier
-                .testTag("see_reviews")
-                .clickable(onClick = onSeeReviews)
-                .padding(vertical = 8.dp)
+private fun SectionCard(
+    modifier: Modifier = Modifier,
+    background: Color = Color.White,
+    borderColor: Color = CardBorder,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = background,
+        shadowElevation = 3.dp,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content
         )
     }
+}
+
+/** The average as a number and five stars, with the link that opens the reviews screen. */
+@Composable
+private fun RatingCard(rating: Double, reviewCount: Int, onSeeReviews: () -> Unit) {
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (reviewCount > 0) {
+                Text(String.format(Locale.US, "%.1f", rating), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(5) { i ->
+                    val filled = i < rating.roundToInt()
+                    Box(
+                        Modifier.size(22.dp).clip(CircleShape).background(if (filled) StarTeal else FieldGrey),
+                        contentAlignment = Alignment.Center
+                    ) { StarGlyph(Modifier.size(13.dp)) }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "See all $reviewCount reviews",
+                fontSize = 13.sp,
+                color = LinkBlue,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .testTag("see_reviews")
+                    .clickable(onClick = onSeeReviews)
+                    .padding(vertical = 8.dp)
+            )
+        }
+    }
+}
+
+/**
+ * The price on a bold green card, with the button that opens the owner's cancellation policy
+ * in a pop-up. A price of 0 means the owner never set one, so the card says it is not listed.
+ */
+@Composable
+private fun PriceCard(price: Double, onShowPolicy: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(ButtonGradient)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            "PRICE",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.5.sp,
+            color = Color(0xCCFFFFFF)
+        )
+        Text(
+            text = priceText(price),
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            modifier = Modifier.testTag("details_price")
+        )
+        Button(
+            onClick = onShowPolicy,
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = ButtonEnd),
+            modifier = Modifier.testTag("cancellation_policy_button")
+        ) {
+            Text("Cancellation policy", fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/**
+ * The pop-up that shows the owner's cancellation policy. The text scrolls inside the pop-up
+ * when it is long, so the Close button always stays on screen.
+ */
+@Composable
+private fun CancellationPolicyDialog(campsiteName: String, policy: String, onClose: () -> Unit) {
+    var shownText = policy
+    if (policy.isBlank()) {
+        shownText = "The owner has not provided a cancellation policy for this campsite."
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Cancellation policy") },
+        text = {
+            Column {
+                Text(campsiteName, fontSize = 13.sp, color = Color.Gray)
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = shownText,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        color = BodyGrey,
+                        modifier = Modifier.testTag("cancellation_policy_text")
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(modifier = Modifier.testTag("cancellation_policy_close"), onClick = onClose) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 /** A small rounded card with a grey label above a bold value. */
@@ -551,32 +699,94 @@ private fun InfoCard(label: String, value: String, modifier: Modifier = Modifier
     Column(
         modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(CardTint)
-            .padding(14.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(label, fontSize = 11.sp, color = Color.Gray)
-        Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2)
     }
 }
 
-/** A bold heading for one block of the page. */
+/**
+ * The campsite lottery card (campers only). Its colour and badge show at a glance whether the
+ * campsite has an open lottery: green and "OPEN" or grey and "CLOSED". The status text and
+ * any join or leave message are the [content] drawn underneath.
+ */
+@Composable
+private fun LotteryCard(lotteryOpen: Boolean, content: @Composable () -> Unit) {
+    var cardColor = LotteryClosedTint
+    var pillColor = LotteryClosedPill
+    var pillText = "CLOSED"
+    if (lotteryOpen) {
+        cardColor = LotteryOpenTint
+        pillColor = ButtonEnd
+        pillText = "OPEN"
+    }
+    SectionCard(modifier = Modifier.testTag("lottery_card"), background = cardColor) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("Campsite lottery")
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(pillColor)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    pillText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.testTag("lottery_badge")
+                )
+            }
+        }
+        content()
+    }
+}
+
+/** The camper's own card with the rating stars and the review box. */
+@Composable
+private fun RateCard(content: @Composable () -> Unit) {
+    SectionCard(
+        modifier = Modifier.testTag("rating_card"),
+        background = RateTint,
+        borderColor = RateBorder
+    ) {
+        content()
+    }
+}
+
+/** A bold heading for one block of the page, with a small green bar in front of it. */
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(18.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Brush.verticalGradient(listOf(ButtonStart, ButtonEnd)))
+        )
+        Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
 }
 
 /**
- * One chip section of the page: its heading, the first few words as chips, and the eye
- * button that opens the full list. The listing's tags and its amenities are SEPARATE
- * sections so a person reading the page can tell what the site claims from what it
+ * One chip section of the page, as its own card: its heading, the first few words as chips,
+ * and the eye button that opens the full list. The listing's tags and its amenities are
+ * SEPARATE sections so a person reading the page can tell what the site claims from what it
  * offers, and an admin can take either one out.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChipSection(headingWords: String, words: List<String>, tagStem: String, onViewAll: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionTitle(headingWords)
             Spacer(Modifier.weight(1f))
@@ -626,10 +836,10 @@ private fun ViewAllWordsDialog(headingWords: String, words: List<String>, closeT
     )
 }
 
-/** The description text under its heading. */
+/** The description text under its heading, as its own card. */
 @Composable
 private fun AboutSection(description: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SectionCard {
         SectionTitle("About this campsite")
         if (description.isBlank()) {
             Text("No description provided.", fontSize = 14.sp, color = Color.Gray)
