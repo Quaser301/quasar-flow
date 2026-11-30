@@ -97,15 +97,34 @@ fun SignUpScreen(
             )
             Spacer(Modifier.height(20.dp))
 
-            GreyField(email, { email = it }, "Enter email address...", KeyboardType.Email)
-            Text(emailWarning ?: "" , Modifier.padding(6.dp))
+            // A field's warning goes away as soon as the user edits that field.
+            GreyField(
+                value = email,
+                onValueChange = {
+                    email = it
+                    emailWarning = null
+                },
+                placeholder = "Enter email address...",
+                keyboardType = KeyboardType.Email,
+                isError = emailWarning != null
+            )
+            FieldWarning(emailWarning)
 
             Spacer(Modifier.height(12.dp))
             GreyField(username, { username = it }, "Create Username...")
             Spacer(Modifier.height(12.dp))
 
-            GreyField(phoneNumber, { phoneNumber = it }, "Enter phone number...", KeyboardType.Phone)
-            Text(phoneNumberWarning ?: "", Modifier.padding(6.dp))
+            GreyField(
+                value = phoneNumber,
+                onValueChange = {
+                    phoneNumber = it
+                    phoneNumberWarning = null
+                },
+                placeholder = "Enter phone number...",
+                keyboardType = KeyboardType.Phone,
+                isError = phoneNumberWarning != null
+            )
+            FieldWarning(phoneNumberWarning)
             Spacer(Modifier.height(24.dp))
 
 
@@ -114,7 +133,7 @@ fun SignUpScreen(
                 enabled = email.isNotBlank() && username.isNotBlank() && phoneNumber.isNotBlank(),
                 onClick = {
                     emailWarning =
-                        if (!Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) "Enter a valid email." else null
+                        if (!Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) "Enter a valid email address" else null
                     phoneNumberWarning = validatePhone(phoneNumber)
 
                     if (emailWarning == null && phoneNumberWarning == null) {
