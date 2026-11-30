@@ -194,7 +194,7 @@ class CampsiteReviewsUiTest {
                         campsiteController,
                         "camp-1",
                         signedInUser.deviceId,
-                        signedInUser.name
+                        userName = signedInUser.name
                     )
                 }
             )

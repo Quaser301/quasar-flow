@@ -35,7 +35,7 @@ import com.example.campbnb.ui.components.ArrowDownGlyph
 import com.example.campbnb.ui.components.CircleLabelButton
 import com.example.campbnb.ui.campsite.RatingDisplay
 import com.example.campbnb.ui.shared.SearchMenuItemOption
-import com.example.campbnb.ui.shared.searchBurgerMenu
+import com.example.campbnb.ui.shared.SearchBurgerMenu
 import com.example.campbnb.ui.theme.FieldGrey
 import com.example.campbnb.ui.theme.SearchBarBg
 
@@ -154,7 +154,7 @@ fun SearchScreen(
 
                 menuContent = {
                     // the shared one-source burger: the same items Explore lists (fix 11)
-                    searchBurgerMenu(
+                    SearchBurgerMenu(
                         expanded = menuOpen,
                         onSelect = { option ->
                             when (option) {

@@ -454,7 +454,7 @@ fun NavGraphBuilder.campsiteGraph(
                                 campsiteController,
                                 route.campsiteId,
                                 deviceID,
-                                currentUserName()
+                                userName = currentUserName()
                             )
                             LotteryJoinSection(
                                 detailsLotteryModel,

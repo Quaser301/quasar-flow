@@ -43,7 +43,7 @@ import com.example.campbnb.ui.theme.ButtonEnd
 import com.example.campbnb.ui.theme.ButtonStart
 import com.example.campbnb.ui.theme.SearchBarBg
 import com.example.campbnb.ui.shared.SearchMenuItemOption
-import com.example.campbnb.ui.shared.searchBurgerMenu
+import com.example.campbnb.ui.shared.SearchBurgerMenu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -175,7 +175,7 @@ fun ExploreScreen(
                     },
 
                     menuContent = {
-                        searchBurgerMenu(
+                        SearchBurgerMenu(
                             expanded = menuOpen,
                             onSelect = { option ->
                                 when (option) {
