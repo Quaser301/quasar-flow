@@ -144,7 +144,9 @@ fun RoleSelectScreen(onRoleSelected: (UserRole) -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
                 UserRole.entries.forEach { role ->
-                    GradientButton(role.label, onClick = { onRoleSelected(role) })
+                    if (role != UserRole.ADMIN) {
+                        GradientButton(role.label, onClick = { onRoleSelected(role) })
+                    }
                 }
             }
         }

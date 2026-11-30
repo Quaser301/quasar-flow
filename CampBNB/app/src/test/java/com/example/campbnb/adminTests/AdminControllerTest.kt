@@ -746,7 +746,7 @@ class AdminControllerTest {
     }
 
     @Test
-    fun test_ADrawnLotterysWinnersAreToldEvenWithoutAWaitingListEntry() {
+    fun test_ADrawnLotteriesWinnersAreToldEvenWithoutAWaitingListEntry() {
         val s = Setup(listOf(Role.ADMIN))
         addOwner(s)
         s.lotteryRepo.lotteries.add(

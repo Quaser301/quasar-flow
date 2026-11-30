@@ -4,7 +4,7 @@ package com.example.campbnb.ui.screens
 // IQ1_M.
 
 import androidx.camera.compose.CameraXViewfinder
-import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.viewfinder.core.ImplementationMode
@@ -24,11 +24,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import com.example.campbnb.controller.CampsiteController
 import com.example.campbnb.models.Campsite
@@ -67,62 +69,67 @@ fun QrScannerScreen(
     onOpenCampsite: (Campsite) -> Unit = {},
     cameraRefused: Boolean = false
 ) {
-    var typedCode by remember { mutableStateOf("") }
-    var scannedText by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     var cameraSurface by remember { mutableStateOf<androidx.camera.core.SurfaceRequest?>(null) }
 
-    // One camera session per screen opening (US 01.05.02, live scanner): the preview
-    // surface arrives through the surface-request callback and is shown as it comes.
-    // The device only lets a camera start once it has allowed the app to use it, and
-    // only the app itself can ask — so the app asked at start and only a refusal
-    // arrives here as [cameraRefused]. The camera opens unless the device said no,
-    // and the effect re-runs when that answer arrives, so the preview starts as soon
-    // as the user has allowed it. A device that shows no dialog and never answers is
-    // not a refusal: its camera is opened, and if it cannot start, the failure below
-    // says so. The camera's own frames are read here too, so a code the user holds
-    // up is read without pressing anything.
+    // Prevents firing controller.scanQr multiple times per second on the same frame
+    var isProcessingScan by remember { mutableStateOf(false) }
+
     val context = LocalContext.current
     val lifecycleOwner = rememberLifecycleOwner()
+    val currentOnOpenCampsite by rememberUpdatedState(onOpenCampsite)
 
     fun openCamera() {
-        try {
-            val cameraProvider = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(context).get()
-            cameraProvider.unbindAll()
-            val preview = androidx.camera.core.Preview.Builder().build()
-            preview.setSurfaceProvider(CameraSurfaceKeeper { surfaceRequest -> cameraSurface = surfaceRequest })
-            // The device's OWN camera, not a lens this app assumes: DEFAULT_BACK_CAMERA asks
-            // for a back-facing lens, and a device whose camera reports no lens facing at
-            // all (a chromebook's camera answers with no lens category) matches no lens
-            // filter, so the bind throws "No available camera can be found" while the
-            // device still has a camera. The first camera the device itself lists is the
-            // one that can be opened, and naming it by its own identifier asks for no
-            // lens at all.
-            val listedCameras = cameraProvider.availableCameraInfos
-            val deviceLens = listedCameras.firstOrNull()?.cameraIdentifier
-            if (deviceLens == null) {
-                notice = "This device lists no camera that can be opened. Type the code instead."
-            } else {
-                // The frames the same camera sees are read for a code as they come
-                // (US 01.12.01): the analysis node is the device's frame interface, and
-                // the adapter behind it turns each frame's pixels into the flat grey
-                // buffer the code reader takes, so the two can talk. A frame that holds
-                // no code answers nothing and the preview keeps running.
-                val frameReader = cameraFrameAnalysis { readText -> scannedText = readText }
-                cameraProvider.bindToLifecycle(
-                    lifecycleOwner,
-                    androidx.camera.core.CameraSelector.of(deviceLens),
-                    preview,
-                    frameReader
-                )
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+
+        // Use addListener instead of blocking .get()
+        cameraProviderFuture.addListener({
+            try {
+                val cameraProvider = cameraProviderFuture.get()
+                cameraProvider.unbindAll()
+
+                val preview = androidx.camera.core.Preview.Builder().build()
+                preview.setSurfaceProvider(CameraSurfaceKeeper { surfaceRequest ->
+                    cameraSurface = surfaceRequest
+                })
+
+                val listedCameras = cameraProvider.availableCameraInfos
+                val deviceLens = listedCameras.firstOrNull()?.cameraIdentifier
+
+                if (deviceLens == null) {
+                    notice = "This device lists no camera that can be opened. QR Scanning non-functional."
+                } else {
+                    val frameReader = cameraFrameAnalysis { readText ->
+                        // Ignore blank frames or frames arriving while already processing
+                        if (readText.isBlank() || isProcessingScan) return@cameraFrameAnalysis
+
+                        isProcessingScan = true
+                        controller.scanQr(
+                            payload = readText,
+                            onOpened = { campsite ->
+                                notice = ""
+                                currentOnOpenCampsite(campsite)
+                                // Keep isProcessingScan = true if navigating away,
+                                // or reset if staying on screen
+                            },
+                            onUnreadable = { _ ->
+                                notice = "Scanned code is not CampBNB compatible."
+                                isProcessingScan = false // Allow scanning again
+                            }
+                        )
+                    }
+
+                    cameraProvider.bindToLifecycle(
+                        lifecycleOwner,
+                        androidx.camera.core.CameraSelector.of(deviceLens),
+                        preview,
+                        frameReader
+                    )
+                }
+            } catch (failure: Exception) {
+                notice = "The camera could not open: ${failure.message}"
             }
-        } catch (failure: Exception) {
-            // A camera that cannot be opened is LOUD rather than silent: the placeholder
-            // alone tells the user nothing about why the preview never came, and the
-            // device's own reason is the next thing they can act on. The typed path
-            // keeps the scanner working.
-            notice = "The camera could not open: ${failure.message}"
-        }
+        }, ContextCompat.getMainExecutor(context))
     }
 
     LaunchedEffect(lifecycleOwner, cameraRefused) {
@@ -131,64 +138,28 @@ fun QrScannerScreen(
         }
     }
 
-    // Text the user typed wins over the last code the camera read.
-    val scannedCode = if (typedCode.isNotBlank()) typedCode else scannedText
-
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // The frame area is bounded, not screen-filling: a child that fills the whole
-        // screen leaves no room for the fields and the buttons below it, and they are
-        // pushed off a screen the user can still scroll to nothing. The height matches
-        // the picture boxes elsewhere in the app.
         val liveSurface = cameraSurface
         if (liveSurface != null) {
             CameraXViewfinder(
                 surfaceRequest = liveSurface,
-                modifier = Modifier.fillMaxWidth().height(240.dp),
-                implementationMode = androidx.camera.viewfinder.core.ImplementationMode.EMBEDDED
+                modifier = Modifier.fillMaxSize(),
+                implementationMode = ImplementationMode.EMBEDDED
             )
         } else {
             Box(
                 modifier = Modifier.fillMaxWidth().height(240.dp).background(FieldGrey),
             ) {
                 Text(
-                    text = "Camera view: hold a CampBNB code inside the frame",
+                    text = "Camera not found :(",
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
-        }
-
-        TextField(
-            value = typedCode,
-            onValueChange = { typedCode = it },
-            label = { Text("Scanned code (type it if the camera cannot read it)") },
-            modifier = Modifier.testTag("qr_code_field").fillMaxWidth()
-        )
-
-        // The camera reads its own frames (see openCamera above): there is nothing to
-        // press to scan, so the screen offers the field for correcting a read and the
-        // Open button for going where a read names.
-        Button(
-            enabled = scannedCode.isNotBlank(),
-            modifier = Modifier.testTag("open_scanned_code"),
-            onClick = {
-                controller.scanQr(
-                    payload = scannedCode,
-                    onOpened = { campsite ->
-                        notice = ""
-                        onOpenCampsite(campsite)
-                    },
-                    onUnreadable = { text ->
-                        notice = "That text is not a CampBNB code."
-                    }
-                )
-            }
-        ) {
-            Text("Open Campsite")
         }
 
         if (notice.isNotBlank()) {

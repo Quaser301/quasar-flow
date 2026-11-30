@@ -303,6 +303,7 @@ private fun ReservationTab(
 private fun ReservationList(
     reservations: List<ReservationModel>,
     filter: ReservationFilter,
+    modifier: Modifier = Modifier,
     viewerIsOwner: Boolean = false,
     entrantNameOf: (String) -> String = anonymousProfileLabel,
     onRejectReservation: (ReservationModel) -> Unit = {},
@@ -310,7 +311,6 @@ private fun ReservationList(
     csvPreferences: NotificationPreferencesService = NoNotificationPreferencesService(),
     currentUserId: String = "",
     fileDownloadWriter: FileDownloadWriter = NoFileDownloadWriter(),
-    modifier: Modifier = Modifier
 ) {
     // Show a category-specific empty state instead of an error when there
     // are currently no reservations matching the selected filter.

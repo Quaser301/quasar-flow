@@ -20,7 +20,6 @@ import com.example.campbnb.models.Role
 import com.example.campbnb.models.UserModel
 import com.example.campbnb.ui.components.UserRole
 import com.example.campbnb.ui.screens.ProfileScreen
-import com.example.campbnb.ui.screens.PlaceholderTab
 import com.example.campbnb.ui.shared.observeModel
 import com.example.campbnb.ui.shared.toUserRole
 import com.example.campbnb.viewModels.AppViewSettingController
@@ -29,8 +28,6 @@ import com.example.campbnb.viewModels.OwnerSettingsController
 
 
 fun NavGraphBuilder.MiscGraph(
-    onNavBack: () -> Unit,
-    navToCampsiteDetails: (role: UserRole, id: String) -> Unit,
     // The campsite a code's link names, opened in the ONE navigation that also takes the
     // code's own typed frame out of the stack: that frame carries the code's id, so it
     // cannot be dropped the way the reservations bridge was, and a pop asked of a

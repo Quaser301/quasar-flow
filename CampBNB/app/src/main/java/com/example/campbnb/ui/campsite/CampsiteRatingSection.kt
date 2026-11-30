@@ -38,8 +38,8 @@ fun CampsiteRatingSection(
     controller: CampsiteController,
     campsiteId: String,
     userId: String,
+    modifier: Modifier = Modifier,
     userName: String = "",
-    modifier: Modifier = Modifier
 ) {
     observeModel(model)
     LaunchedEffect(campsiteId) {

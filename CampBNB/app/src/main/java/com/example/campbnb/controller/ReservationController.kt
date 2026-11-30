@@ -1,5 +1,6 @@
 package com.example.campbnb.controller
 
+import androidx.annotation.Keep
 import com.example.campbnb.data.ReservationRepository
 import com.example.campbnb.models.Availability
 import com.example.campbnb.models.ReservationModel
@@ -12,6 +13,7 @@ import java.util.TimeZone
 /**
  * Which slice of a campsite's reservations an owner wants to see.
  */
+@Keep
 enum class ReservationFilter {
     PENDING,
     ACTIVE,

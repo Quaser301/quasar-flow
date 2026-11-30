@@ -53,7 +53,7 @@ class CampsiteRatingSectionTest {
         val repo = FakeRatingsForUi()
         val controller = CampsiteController(model, repo)
         composeRule.setContent {
-            CampsiteRatingSection(model, controller, "c1", "u1", "Sam")
+            CampsiteRatingSection(model, controller, "c1", "u1", userName = "Sam")
         }
         composeRule.onNodeWithTag("star_4").performClick()
         composeRule.waitForIdle()
@@ -66,7 +66,7 @@ class CampsiteRatingSectionTest {
         val repo = FakeRatingsForUi()
         val controller = CampsiteController(model, repo)
         composeRule.setContent {
-            CampsiteRatingSection(model, controller, "c1", "u1", "Sam")
+            CampsiteRatingSection(model, controller, "c1", "u1", userName = "Sam")
         }
         composeRule.onNodeWithTag("star_5").performClick()
         composeRule.onNodeWithTag("star_2").performClick()
@@ -81,7 +81,7 @@ class CampsiteRatingSectionTest {
         val repo = FakeRatingsForUi()
         val controller = CampsiteController(model, repo)
         composeRule.setContent {
-            CampsiteRatingSection(model, controller, "c1", "u1", "Sam")
+            CampsiteRatingSection(model, controller, "c1", "u1", userName = "Sam")
         }
         composeRule.onNodeWithTag("star_5").performClick()
         composeRule.onNodeWithTag("review_input").performTextInput("Loved it")
@@ -99,7 +99,7 @@ class CampsiteRatingSectionTest {
         val repo = FakeRatingsForUi()
         val controller = CampsiteController(model, repo)
         composeRule.setContent {
-            CampsiteRatingSection(model, controller, "c1", "u1", "Sam")
+            CampsiteRatingSection(model, controller, "c1", "u1", userName = "Sam")
         }
         composeRule.onNodeWithTag("review_input").performTextInput("Nice")
         composeRule.onNodeWithTag("post_review").performClick()
@@ -115,7 +115,7 @@ class CampsiteRatingSectionTest {
         repo.stayedIds = emptySet()
         val controller = CampsiteController(model, repo)
         composeRule.setContent {
-            CampsiteRatingSection(model, controller, "c1", "u1", "Sam")
+            CampsiteRatingSection(model, controller, "c1", "u1", userName = "Sam")
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rating_locked").assertIsDisplayed()

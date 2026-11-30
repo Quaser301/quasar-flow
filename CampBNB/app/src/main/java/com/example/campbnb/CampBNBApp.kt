@@ -1,5 +1,6 @@
 package com.example.campbnb
 
+import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -72,21 +73,6 @@ fun CampBnbApp(
     // once here: both CorrespondenceGraph mounts ask the same question.
     val ownerViewActive: () -> Boolean = {
         currentRole() == UserRole.OWNER || currentRole() == UserRole.ADMIN
-    }
-
-    // The role the signed-in profile actually holds, which is not the same thing: a
-    // user may be viewing as another role while still holding this one.
-    // NOT TAKEN ANY MORE: the Settings screen that asked for this was removed end to
-    // end, and the Profile view derives the signed-in role from the signed-in user's
-    // own privileges inside its own mount. Kept pending the owner's call on deleting
-    // it; nothing in the running app calls it.
-    fun signedInRole(): UserRole {
-        val privileges = deps.userModel.currentUser?.roles ?: emptyList()
-        return when {
-            Role.ADMIN in privileges -> UserRole.ADMIN
-            Role.OWNER in privileges -> UserRole.OWNER
-            else -> UserRole.CAMPER
-        }
     }
 
     // True once an admin has deleted this user's profile and the pop-up has not been
@@ -264,6 +250,7 @@ fun CampBnbApp(
         toastGenerator = toast,
     )
 
+    @SuppressLint("NewApi")
     fun NavGraphBuilder.mountCorrespondenceOn(
         bar: NavController,
         // Only the bar host passes these: under the bar a chat is state in the tab
@@ -356,12 +343,6 @@ fun CampBnbApp(
     )
 
     fun NavGraphBuilder.mountMiscOn(bar: NavController) = MiscGraph(
-        onNavBack = {
-            bar.navigateUp()
-        },
-        navToCampsiteDetails = { role, id ->
-            nav.navigate(Screen.CampsiteDetailsScreen(role, id))
-        },
         openCampsiteFromCode = { role, id ->
             // The code's own typed frame is taken out of the stack by the SAME
             // navigation that lands on the campsite: the frame carries the code's

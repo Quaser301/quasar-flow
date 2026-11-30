@@ -40,7 +40,7 @@ import com.example.campbnb.viewModels.DeviceSignInController
  * @param headerImage An image to act as the backdrop. See [AuthScaffold].
  *
  * 25-11-26: Used Gemini 3.6 to make minor UI changes mostly spacing, font changes and
- * shifting exisitng ui components (CampyMascot).
+ * shifting existing ui components (CampyMascot).
  */
 @Composable
 fun DeviceSignInScreen(
