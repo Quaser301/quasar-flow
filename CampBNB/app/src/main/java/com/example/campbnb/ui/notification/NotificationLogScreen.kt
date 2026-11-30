@@ -40,7 +40,32 @@ import com.example.campbnb.ui.theme.DataColorImportant
 import com.example.campbnb.ui.theme.DataColorUseful
 import com.example.campbnb.ui.theme.AdminInfoColor
 import com.example.campbnb.ui.theme.AdminInteractionColor
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
+import com.example.campbnb.ui.theme.ButtonEnd
+import com.example.campbnb.ui.theme.ButtonGradient
+import com.example.campbnb.ui.theme.DeleteStart
+import androidx.compose.ui.graphics.Brush
 
+// Soft green page behind the cards, and the dark green band across the top of each card.
+private val PageBackground = Brush.verticalGradient(listOf(Color(0xFFF1F8E8), Color(0xFFD9EBC6)))
+private val CardHeader = Brush.horizontalGradient(listOf(Color(0xFF588157), Color(0xFF6A994E)))
 /**
  * A notification log body: a header, a button that reads the log again, and the log itself
  * below them.
@@ -126,37 +151,54 @@ fun NotificationLogScreen(
     }
 
     Column(
-        modifier = Modifier.padding(top = 32.dp, start = 12.dp, end = 12.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PageBackground)
+            .padding(top = 32.dp, start = 16.dp, end = 16.dp)
     ) {
         if (returnFunc == null) {
             Text(
                 title,
                 fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
         } else {
             BarWithBackChevronAndHeaderCentered(returnFunc, title)
         }
+        Spacer(Modifier.height(4.dp))
+        // Green pill, like the app's other buttons.
         Box(
             modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .clip(RoundedCornerShape(50))
+                .background(ButtonGradient)
                 .testTag("log_refresh")
                 .clickable(onClick = {
                     display.readLog()
                 })
-                .padding(12.dp)
-                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = 28.dp, vertical = 8.dp)
         ) {
             Text(
                 "Refresh",
                 fontSize = 14.sp,
-                color = AdminInteractionColor,
-                textAlign = TextAlign.Center
+                fontWeight = FontWeight.Medium,
+                color = Color.White
             )
         }
+        Spacer(Modifier.height(12.dp))
         when (val shown = state) {
             is LogViewState.Loading -> {
-                Text("Reading Notifications...", fontSize = 18.sp, color = AdminInfoColor)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = ButtonEnd,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text("Reading Notifications...", fontSize = 18.sp, color = AdminInfoColor)
+                }
             }
 
             is LogViewState.Error -> {
@@ -169,9 +211,22 @@ fun NotificationLogScreen(
                         Text("No logs to show!", fontSize = 22.sp, color = AdminInfoColor)
                     }
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(items = shown.lines, key = { it.lineKey }) { line ->
-                            NotificationLogLineDisplay(display, line, deleteNotice)
+                    // The lines arrive flat; group them by entry so each entry is one card.
+                    val entries = remember(shown.lines) {
+                        shown.lines.groupBy { it.logId }.values.toList()
+                    }
+                    Text(
+                        if (entries.size == 1) "1 notification" else "${entries.size} notifications",
+                        fontSize = 13.sp,
+                        color = AdminInfoColor,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 16.dp)
+                    ) {
+                        items(items = entries, key = { it.first().lineKey }) { entryLines ->
+                            NotificationLogEntryCard(display, entryLines, deleteNotice)
                         }
                     }
                 }
@@ -181,93 +236,126 @@ fun NotificationLogScreen(
 }
 
 /**
- * Draws one log line in the look its style names: a dropdown bar that opens or closes that
- * entry on a tap, a receiver of it, or the title and body of the notice it carried.
+ * Draws one log entry as a single white card: the dropdown bar on top, its receivers and
+ * notice below once it is open, and the delete control at the bottom when the viewer may
+ * remove their own notices.
  *
- * The text is already written, so this only gives it a size, an indent and a color.
- *
- * @param display The holder of the dropdown expansion state, so a bar can open its entry.
- * @param line The line to draw.
- * @param deleteNotice Asked with the database key of an entry when the viewer may remove
+ * @param display The holder of the dropdown expansion state, so the bar can open its entry.
+ * @param entryLines Every line of one entry: its dropdown bar, then its details if open.
+ * @param deleteNotice Asked with the database key of the entry when the viewer may remove
  *     their own notices, and with what to run once the store confirms it; nothing passed
- *     means the entries have no delete control.
+ *     means the entry has no delete control.
  */
 @Composable
-private fun NotificationLogLineDisplay(
+private fun NotificationLogEntryCard(
     display: NotificationLogViewModel,
-    line: NotificationLogLine,
+    entryLines: List<NotificationLogLine>,
     deleteNotice: ((String, (removed: Boolean) -> Unit) -> Unit)? = null,
 ) {
-    when (line.style) {
-        LogLineStyle.DROPDOWN -> {
-            Box(
-                modifier = Modifier
-                    .testTag("log_dropdown")
-                    .clickable(onClick = {
-                        display.toggleLog(line.logId)
-                    })
-                    .padding(6.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(line.text, fontSize = 18.sp, color = DataColor)
-            }
-            // The entry itself is what a viewer removes, so the control sits on the bar
-            // rather than on every line of the entry.
-            val remove = deleteNotice
-            if (remove != null) {
-                TextButton(
-                    onClick = {
-                        val entryId = display.entryIdFor(line.logId)
-                        if (entryId.isNotEmpty()) {
-                            // The store answers asynchronously, so the entry is taken out of
-                            // what is drawn only in the continuation the removal answers
-                            // with: a change asked for here would race the removal and
-                            // could still show the entry that was just taken away. The
-                            // entry is dropped from what this view holds rather than the
-                            // log being read again — a re-read rebuilds the whole list and
-                            // restarts it at its top, which is what the device reported.
-                            remove(entryId) { removed ->
-                                if (removed) {
-                                    display.dropEntry(line.logId)
+    val bar = entryLines.firstOrNull { it.style == LogLineStyle.DROPDOWN } ?: return
+    val details = entryLines.filter { it.style != LogLineStyle.DROPDOWN }
+    val isOpen = details.isNotEmpty()
+    val remove = deleteNotice
+    val shape = RoundedCornerShape(16.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .shadow(3.dp, shape)
+            .clip(shape)
+            .background(Color.White)
+    ) {
+        // Green header band: tapping it opens or closes the entry.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("log_dropdown")
+                .clickable(onClick = {
+                    display.toggleLog(bar.logId)
+                })
+                .background(CardHeader)
+                .padding(14.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Text(
+                bar.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = if (isOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = if (isOpen) "Collapse" else "Expand",
+                tint = Color.White
+            )
+        }
+
+        // The white part only exists when there is something to put in it.
+        if (isOpen || remove != null) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                details.forEach { line -> NotificationLogDetail(line) }
+
+                if (remove != null) {
+                    if (isOpen) Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = {
+                            val entryId = display.entryIdFor(bar.logId)
+                            if (entryId.isNotEmpty()) {
+                                // The entry is dropped from what this view holds only once
+                                // the store confirms the removal, so the list does not
+                                // re-read and jump back to its top.
+                                remove(entryId) { removed ->
+                                    if (removed) {
+                                        display.dropEntry(bar.logId)
+                                    }
                                 }
                             }
-                        }
-                    },
-                    modifier = Modifier
-                        .testTag("log_delete")
-                        .padding(start = 24.dp, bottom = 4.dp)
-                ) {
-                    Text("Delete", fontSize = 14.sp, color = DataColorImportant)
+                        },
+                        modifier = Modifier
+                            .testTag("log_delete")
+                            .align(Alignment.End)
+                            .height(34.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DeleteStart,
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp)
+                    ) {
+                        Text("Delete", fontSize = 13.sp)
+                    }
                 }
             }
         }
+    }
+}
 
-        // TODO: make a factory for the titles in case this is more than just this file
-        LogLineStyle.RECIPIENT -> {
-            Text(
-                "Recipients: ${line.text}",
-                fontSize = 16.sp,
-                color = DataColorImportant,
-                modifier = Modifier.padding(start = 24.dp, bottom = 4.dp)
-            )
-        }
+/** One detail of an open entry: a small caps label over its value. */
+@Composable
+private fun NotificationLogDetail(line: NotificationLogLine) {
+    val label = when (line.style) {
+        LogLineStyle.RECIPIENT -> "Recipients"
+        LogLineStyle.NOTICE_TITLE -> "Title"
+        LogLineStyle.NOTICE_BODY -> "Body"
+        LogLineStyle.DROPDOWN -> return
+    }
+    val isTitle = line.style == LogLineStyle.NOTICE_TITLE
 
-        LogLineStyle.NOTICE_TITLE -> {
-            Text(
-                "Title: ${line.text}",
-                fontSize = 18.sp,
-                modifier = Modifier
-                    .padding(start = 24.dp),
-                color = DataColorUseful)
-        }
-
-        LogLineStyle.NOTICE_BODY -> {
-            Text(
-                "Body: ${line.text}",
-                fontSize = 16.sp,
-                color = DataColor,
-                modifier = Modifier.padding(start = 24.dp, bottom = 12.dp)
-            )
-        }
+    Column(modifier = Modifier.padding(bottom = 8.dp)) {
+        Text(
+            label.uppercase(),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.5.sp,
+            color = ButtonEnd
+        )
+        Text(
+            line.text,
+            fontSize = if (isTitle) 16.sp else 14.sp,
+            fontWeight = if (isTitle) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (line.style == LogLineStyle.NOTICE_BODY) AdminInfoColor else DataColor
+        )
     }
 }
