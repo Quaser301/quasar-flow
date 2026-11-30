@@ -363,7 +363,7 @@ class ReservationController(
 
     /**
      * Entrant cancels their own reservation.
-     * Frees its dates and notifies the owner.
+     * Frees its dates and notifies the owner and the entrant (US 01.07.02).
      */
     fun cancelReservation(
         reservationId: String,

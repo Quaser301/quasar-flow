@@ -227,17 +227,20 @@ fun tabsFor(role: UserRole): List<HomeTab>
 - CAMPER: Explore(`Screen.Explore`), Reservations(`Screen.Bookings`), Inbox(`Screen.Inbox`),
   Profile(`Screen.Profile`).
 - OWNER: Explore, My Campsites(`Screen.MyCampsites`), Inbox(`Screen.Inbox`), Profile.
-- ADMIN: Explore, Inbox(`Screen.Messages`), Reports(`Screen.Reports`), Images(`Screen.AdminImages`),
-  Profiles(`Screen.AdminProfileView`), Notifications(`Screen.AdminNotificationView`), Profile.
+- ADMIN: Explore, Message Logs(`Screen.AdminMessages`), Images(`Screen.AdminImages`),
+  Profiles(`Screen.AdminProfileView`), Notification Logs(`Screen.AdminNotificationView`),
+  Profile(`Screen.Profile`).
 Explore is always FIRST. The labels and the screens they name are main's (PR #173 removed the
 camper's Messages and Reservations tabs and the owner's Messages tab, and renamed the admin's
-correspondence tab to "Inbox" while pointing it at the MESSAGES screen): the admin's bar therefore
-carries ONE correspondence tab that opens `Screen.Messages`, and the `Screen.Inbox` screen is
-reached from inside the correspondence view's own tabs, not from the bar. The branch had two
-separate correspondence tabs (Messages→`Screen.Messages`, Inbox→`Screen.Inbox`); main's naming
-won that choice. PR #176 renamed the camper's tab to "Reservations" while it still
-opens the `Screen.Bookings` screen — the label is what an entrant reads, the screen is
-unchanged, and no route moved.
+correspondence tab to "Inbox" while pointing it at the MESSAGES screen; the later admin-log
+work replaced that admin correspondence tab with the admin's OWN `Message Logs` view and added
+a `Notification Logs` tab): the admin's bar therefore carries NO correspondence tab at all —
+`Screen.Messages` and `Screen.Inbox` are reached only from inside the correspondence view's own
+tabs, never from the bar — and it carries the admin's own `Profile` alongside the admin views,
+because an admin acts as an owner. PR #176 renamed the camper's tab to "Reservations" while it
+still opens the `Screen.Bookings` screen — the label is what an entrant reads, the screen is
+unchanged, and no route moved. `Screen.Reports` no longer exists: the admin `Reports` tab and
+its screen were dropped, and no tab names a screen that is not drawn.
 Explore is always FIRST. A tab's `destination` is the `Screen` route its content registers
 under Home's nested graph (app.md says which nodes live there) — the bar moves on that
 nested graph, never the app's, and there is no separate destination enum any more: the
@@ -249,9 +252,9 @@ NAMES — `initialTab` is a SCREEN or null, never an index, and the lookup is gr
 `graphNodeFor` in `GraphUtils.kt` (a `NavHost` may only start on a direct child of its own
 graph, so the start names the feature-graph node —
 Explore→`NavGraphNodes.ExploreGraph`, MyCampsites→`CampsiteGraph`, Messages/Bookings/Inbox→
-`CorrespondenceGraph`, Reservations→`ReservationGraph`; the Misc tabs Profile/Reports and the
-admin debug tabs start on the screen itself, being bare direct children — graphs.md; `Screen.Flagged`
-is declared but registered by no graph, so no tab names it). `goHome` naming a tab (the my-campsites back affordances and the
+`CorrespondenceGraph`, Reservations→`ReservationGraph`; the Misc tab Profile and the admin debug
+tabs (including `Message Logs`) start on the screen itself, being bare direct children — graphs.md;
+`Screen.Flagged` is declared but registered by no graph, so no tab names it). `goHome` naming a tab (the my-campsites back affordances and the
 details-page picker name it) lands the bar there; naming no tab, or naming a screen the live
 bar does not show, opens the first tab. The bar's
 circles
@@ -266,8 +269,9 @@ graph under its caller, so the caller names the lit `selectedIndex` and gets the
 tab's SCREEN back (`onSelect: (Screen) -> Unit`, called with `tab.destination` — the
 details-page picker needs the Screen to name that tab to Home; the lit position stays an
 index because it is display only, with no graph to name). `NavCircle` is file-PRIVATE. `PlaceholderTab(title)` is the temporary content
-for tabs with no screen yet — today only `Reports`, which the Misc mount draws as
-`PlaceholderTab("Reports")` (`Flagged` is not drawn at all, and the Profile view is real).
+for tabs with no screen yet — today NONE has one, so nothing draws it: the `Reports` tab it
+used to stand for was dropped along with its screen, and the helper stays (dead code is kept,
+and MiscGraph still imports it). `Flagged` is not drawn at all, and the Profile view is real.
 
 `ui.screens/BookingsScreen.kt`: `enum class BookingTab { CONFIRMED, PENDING, PAST }` (vocabulary;
 public) — the PAST tab is main's (PR #173 "Added past tab for entrants"), and its rows are the
@@ -812,15 +816,19 @@ fun EntrantReservationScreen(
     onCancelConfirmed: (ReservationModel) -> Unit,
     cancelling: Boolean,
     onMessageOwner: (String) -> Unit,
+    onDownloadReceipt: (ReservationModel) -> Unit = {},
     onAcceptWin: (BookingCardData) -> Unit = {},
     onDeclineWin: (BookingCardData) -> Unit = {},
     onSelectDates: (BookingCardData) -> Unit = {}
 )
 ```
 
-**NOT WIRED**: no graph or screen calls this yet (models.md says the same for its model half) —
-the app's entrant stays are still the Bookings screen. It is kept, not deleted. The contract
-below is what the file does, so a later wiring has something truthful to write against.
+**WIRED** (this merge): the correspondence graph's `Screen.Bookings` composable is the one
+caller, and it is now the app's entrant stays surface — the `BookingsScreen` it replaces is
+kept but reached from nowhere. The graph hands the lists already filtered and sorted by
+models.md's `reservationsForTab`, owns the cancel/accept/decline/date actions, and runs
+`onDownloadReceipt` through the CSV-receipt half (`ReservationCsvText`, `ConfirmationCsvDelivery`
+— data.md) against the caller's `FileDownloadWriter`. The contract below is what the file does.
 
 - The screen only DRAWS what it is handed; the caller owns loading, cancelling and the lottery
   actions. `selectedTab` picks the section (`onTabSelected` mutates the caller's state); `selected`

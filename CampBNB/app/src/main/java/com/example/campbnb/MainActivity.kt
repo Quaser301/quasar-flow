@@ -29,12 +29,13 @@ class MainActivity : ComponentActivity() {
                 AppContainer.reservationRepository,
                 AppContainer.campsiteRepository,
                 AppContainer.fileDownloadWriter,
-                onSaved = { fileName ->
+                onSaved = { fileName, cancelled ->
                     // The listener may call back off the main thread, so hop to it.
                     runOnUiThread {
+                        val event = if (cancelled) "Reservation cancelled" else "Reservation confirmed"
                         Toast.makeText(
                             applicationContext,
-                            "Reservation confirmed. Saved $fileName to your Downloads folder",
+                            "$event. Saved $fileName to your Downloads folder",
                             Toast.LENGTH_LONG
                         ).show()
                     }

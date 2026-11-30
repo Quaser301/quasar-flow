@@ -1,6 +1,8 @@
 package com.example.campbnb.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +58,7 @@ import com.example.campbnb.models.pastReasonOf
 import com.example.campbnb.ui.shared.StoredImage
 import com.example.campbnb.ui.theme.ButtonEnd
 import com.example.campbnb.ui.theme.ButtonStart
+import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -66,6 +69,7 @@ private val Line = Color(0xFFE6E6E6)
 private val Danger = Color(0xFFB3261E)
 
 /** The three sections of the entrant's Reservations tab (US 01.07.01). */
+@Serializable
 enum class ReservationsTab { ACTIVE, LOTTERY, PAST }
 
 /**
@@ -90,6 +94,8 @@ enum class ReservationsTab { ACTIVE, LOTTERY, PAST }
  * @param onAcceptWin Called when the entrant accepts a lottery win.
  * @param onDeclineWin Called when the entrant declines a lottery win.
  * @param onSelectDates Called when the entrant wants to pick dates for an accepted win.
+ * @param onDownloadReceipt Called when the entrant asks to download the cancellation receipt
+ *        (CSV) of a cancelled reservation (US 01.07.02).
  */
 @Composable
 fun EntrantReservationScreen(
@@ -105,6 +111,7 @@ fun EntrantReservationScreen(
     onCancelConfirmed: (ReservationModel) -> Unit,
     cancelling: Boolean,
     onMessageOwner: (String) -> Unit,
+    onDownloadReceipt: (ReservationModel) -> Unit = {},
     onAcceptWin: (BookingCardData) -> Unit = {},
     onDeclineWin: (BookingCardData) -> Unit = {},
     onSelectDates: (BookingCardData) -> Unit = {}
@@ -133,6 +140,7 @@ fun EntrantReservationScreen(
             cancelling = cancelling,
             onClose = onCloseDetails,
             onMessageOwner = onMessageOwner,
+            onDownloadReceipt = onDownloadReceipt,
             onCancelConfirmed = onCancelConfirmed
         )
     }
@@ -377,6 +385,7 @@ private fun ReservationDetails(
     cancelling: Boolean,
     onClose: () -> Unit,
     onMessageOwner: (String) -> Unit,
+    onDownloadReceipt: (ReservationModel) -> Unit,
     onCancelConfirmed: (ReservationModel) -> Unit
 ) {
     // Reset when a different reservation opens, so a pop-up never carries over.
@@ -437,6 +446,16 @@ private fun ReservationDetails(
                         modifier = Modifier.fillMaxWidth().testTag("cancel_reservation_button"),
                         colors = ButtonDefaults.buttonColors(containerColor = Danger)
                     ) { Text("Cancel reservation") }
+                }
+
+                // A cancelled reservation keeps its receipt: the entrant can download the
+                // cancellation CSV again whatever delivery they chose (US 01.07.02).
+                if (pastReasonOf(reservation) == PastReason.CANCELLED) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                    OutlinedButton(
+                        onClick = { onDownloadReceipt(reservation) },
+                        modifier = Modifier.fillMaxWidth().testTag("download_receipt_button")
+                    ) { Text("Download cancellation receipt") }
                 }
             }
         }
@@ -552,6 +571,7 @@ private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.US)
 private val longDate = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
 /** "Jul 1 – Jul 3, 2026" from two yyyy-MM-dd dates; falls back to the raw text. */
+@RequiresApi(Build.VERSION_CODES.O)
 private fun prettyRange(start: String, end: String): String = try {
     val s = LocalDate.parse(start)
     val e = LocalDate.parse(end)

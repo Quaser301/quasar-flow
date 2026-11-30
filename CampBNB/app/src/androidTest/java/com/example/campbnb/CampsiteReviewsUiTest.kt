@@ -58,6 +58,16 @@ private class ReviewsUiFakeCampsiteRepository : CampsiteRepository() {
     )
     val ratings = mutableListOf<Rating>()
 
+    var stayedIds = setOf("camp-1")
+
+    override fun getStayedCampsiteIds(
+        userId: String,
+        onSuccess: (Set<String>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        onSuccess(stayedIds)
+    }
+
     override fun getAll(onSuccess: (List<Campsite>) -> Unit, onFailure: (Exception) -> Unit) {
         onSuccess(campsites.toList())
     }

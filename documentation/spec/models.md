@@ -210,7 +210,8 @@ open class ObservableModel<M> {
 
 `class CampsiteModel : ObservableModel<CampsiteModel>` — read:
 `allCampsites`, `visibleCampsites`, `selectedCampsite: Campsite?`, `ratings`,
-`statusMessage`, `ownerId`, `ownedCampsites`, `listReadFailure: String`.
+`statusMessage`, `ownerId`, `ownedCampsites`, `listReadFailure: String`,
+`stayedCampsiteIds: Set<String>`.
 `listReadFailure` is kept APART from `statusMessage` on purpose: that one carries what an
 ACTION answered (a rating, a review, an update), and such a message set while the owner was
 on another screen would otherwise read on the list screen as a list that is missing. A
@@ -220,13 +221,18 @@ Setters (all notify): `setCampsites(list)` — sets ALL and VISIBLE to the same 
 Details screen; `setRatings(list)`; `setStatusMessage`; `setOwnedCampsites(list)` — ALSO
 CLEARS `listReadFailure`, since a list that arrived answers the reason an earlier read gave
 for not arriving; `setListReadFailure(reason)` — the reason the owner's list could not be
-read.
+read; `setStayedCampsites(ids)` — the campsites the signed-in user FINISHED a stay at
+(US 01.13.01, 01.13.02), which is what gates rating and review.
 Pure readers (no notify):
 - `averageRating(campsiteId): Double` — mean of `stars` over ratings whose `campsiteId`
   matches; `0.0` when nobody rated it.
 - `ratingCount(campsiteId): Int` — how many rated it.
 - `myRating(campsiteId, userId): Int` — the stars THAT user gave, `0` when they have not
   rated it (first match wins; ratings are one-per-pair anyway).
+- `hasStayed(campsiteId): Boolean` — membership of `stayedCampsiteIds`. The gate is stated
+  here and read by nothing yet: the store read that fills it (`CampsiteController.loadStays`)
+  exists, the screens that would consult it do not, so the gate is declared and not yet
+  enforced — recorded rather than invented.
 
 `class LotteryModel : ObservableModel<LotteryModel>` — androidx-backed state. Read
 (getters): `lotteryList: List<Lottery>`, `statusMessage`, `listReadFailure: String`,
@@ -428,6 +434,7 @@ fun isActiveReservation(reservation: ReservationModel, today: String = DateUtils
 fun reservationsForTab(all: List<ReservationModel>, tab: ReservationHistoryTab,
                        today: String = DateUtils.today()): List<ReservationModel>
 fun pastReasonOf(reservation: ReservationModel): PastReason
+fun hasCompletedStay(reservation: ReservationModel, today: String = DateUtils.today()): Boolean
 ```
 
 All PURE and unit-reachable (build `ReservationModel`s per the Entities section); `today`
@@ -444,10 +451,17 @@ device clock.
   →`COMPLETED` — a PENDING/ACTIVE record whose dates have run out counts as completed, which is
   why the reason is derived from the status and not stored.
 
-**NOT WIRED**: this surface is main's and no graph or screen calls it yet — the app's entrant
-stays are still the Bookings screen (app.md's `Screen.Bookings` node). It is kept, not deleted,
-and the app's own `ReservationsTab { ACTIVE, LOTTERY, PAST }` enum lives on the ui side (ui.md),
-not here.
+- `hasCompletedStay`: the entrant FINISHED this stay — the same test the Past tab uses to
+  mark a reservation `COMPLETED`, i.e. not live AND `pastReasonOf` says `COMPLETED`. It is what
+  gates rating and reviewing the campsite (US 01.13.01, 01.13.02), and it is stated once here so
+  the gate and the chip cannot drift apart.
+
+**WIRED** (this merge): the correspondence graph's `Screen.Bookings` composable calls
+`reservationsForTab` for both lists it hands the entrant stays surface (ui.md), and
+`CampsiteRepository.getStayedCampsiteIds` calls `hasCompletedStay` to decide which campsites an
+entrant may rate (data.md). The app's entrant stays are that surface, not the Bookings screen —
+the `BookingsScreen` node is kept and reached from nowhere. The app's own
+`ReservationsTab { ACTIVE, LOTTERY, PAST }` enum still lives on the ui side (ui.md), not here.
 
 ## QR codes — the entity, the codec, and reading scanned text
 
@@ -564,6 +578,8 @@ fun qrTextOfFramePixels(framePixels: ByteArray, frameWidth: Int, frameHeight: In
 fun reservationCsvText(reservation: ReservationModel, campsite: Campsite?): String
 fun reservationCsvBytesOf(reservation: ReservationModel, campsite: Campsite?): ByteArray  // UTF-8 bytes of the text
 fun reservationCsvFileName(reservation: ReservationModel): String   // "<downloadSafeName(id)>.csv"; id = lotteryEntryId, or "unspecified" when blank
+fun cancellationCsvBytesOf(reservation: ReservationModel, campsite: Campsite?): ByteArray  // the same rows plus a Status row
+fun cancellationCsvFileName(reservation: ReservationModel): String  // "<downloadSafeName(id)>-cancelled.csv"
 ```
 - Text is exactly four lines (four CSV lines: a quoted value may carry physical newlines
   inside it, but no line ever starts with indentation), in this order, with NO trailing newline:
@@ -573,7 +589,15 @@ fun reservationCsvFileName(reservation: ReservationModel): String   // "<downloa
 - `owner`: `reservation.ownerId` when non-blank; else `campsite.ownerId` when a campsite
   is given; else empty.
 - CSV quoting: a value containing `,` `"` or newline is wrapped in quotes with inner
-  `"` doubled; other values pass through as-is.
+  `"` doubled; other values pass through as-is. The rows are JOINED, not templated —
+  `trimIndent` measures its minimum indent after interpolation, so a value holding a physical
+  newline would collapse the minimum to zero and leave the template's own indentation in the
+  file.
+- A CANCELLATION receipt (US 01.07.02) is the SAME rows plus one more, `Status,Cancelled`,
+  appended after a newline — so the file proves the stay was cancelled, and the confirmation
+  and the receipt are one text with one extra row, never two spellings of the rows. Its file
+  name differs from the confirmation's (`-cancelled` before the extension), so cancelling
+  never overwrites the confirmation CSV of the same reservation.
 
 ## NotificationIntent — events as data (the report-half's input contract)
 

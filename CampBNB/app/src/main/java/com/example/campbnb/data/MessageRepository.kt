@@ -31,4 +31,10 @@ interface MessageRepository {
 
     /** Marks the given messages READ (one batched write). An empty list is a success. */
     fun markRead(messageIds: List<String>, onDone: (Result<Unit>) -> Unit)
+
+    /**
+     * Reads every message in the app once, for the admin's message log (US 03.12.01).
+     * Not live: the log is a record of what was already sent.
+     */
+    fun readAll(onSuccess: (List<Message>) -> Unit, onError: (Exception) -> Unit)
 }

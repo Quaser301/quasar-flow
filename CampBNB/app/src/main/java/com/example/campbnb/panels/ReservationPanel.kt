@@ -48,6 +48,8 @@ import com.example.campbnb.controller.ReservationController
  *        listing that never looked them up would draw a placeholder for every entrant.
  * @param goBack The return function handed to the screen, owned by the caller that opened
  *        this view.
+ * @param initialFilter The category the listing opens on, so a notice that names one
+ *        lands the viewer on that category rather than on the default.
  */
 @Composable
 fun ReservationsPanel(
@@ -62,7 +64,8 @@ fun ReservationsPanel(
     // they are loaded. Only the cards that name someone other than the reader need them.
     userController: UserController,
     savedUsers: UserModel,
-    goBack: () -> Unit
+    goBack: () -> Unit,
+    initialFilter: ReservationFilter = ReservationFilter.PENDING
 ) {
     val context = LocalContext.current
 
@@ -84,9 +87,9 @@ fun ReservationsPanel(
     }
 
     // The currently selected reservation category.
-    // Active is the default view when the screen is first opened.
-    var selectedFilter by remember {
-        mutableStateOf(ReservationFilter.ACTIVE)
+    // Uses the notification's requested filter, or ACTIVE by default.
+    var selectedFilter by remember(initialFilter) {
+        mutableStateOf(initialFilter)
     }
 
     // Reservations loaded for the currently selected campsite and filter.

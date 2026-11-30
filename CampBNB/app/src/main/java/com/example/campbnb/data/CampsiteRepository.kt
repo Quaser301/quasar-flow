@@ -3,6 +3,8 @@ package com.example.campbnb.data
 import com.example.campbnb.database.Database
 import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.Rating
+import com.example.campbnb.models.ReservationModel
+import com.example.campbnb.models.hasCompletedStay
 
 // Prompted Claude Sonnet 5.5 for implementation and concepts related to this file.
 
@@ -48,6 +50,31 @@ open class CampsiteRepository {
     /** Reads every rating, so the list can show each campsite's average (US 01.01.04). */
     open fun getAllRatings(onSuccess: (List<Rating>) -> Unit, onFailure: (Exception) -> Unit) {
         Database.Ratings.readEngine().query().execute(onSuccess, onFailure)
+    }
+
+    /**
+     * Reads the ids of the campsites this user has finished a stay at (US 01.13.01, 01.13.02).
+     * Cancelled and rejected reservations, and ones that have not ended yet, do not count.
+     */
+    open fun getStayedCampsiteIds(
+        userId: String,
+        onSuccess: (Set<String>) -> Unit,
+        onFailure: (Exception) -> Unit
+    ) {
+        Database.Reservations.readEngine().query()
+            .whereEquals(ReservationModel::entrantId, userId)
+            .execute(
+                onSuccess = { reservations ->
+                    val ids = mutableSetOf<String>()
+                    for (reservation in reservations) {
+                        if (hasCompletedStay(reservation)) {
+                            ids.add(reservation.campsiteId)
+                        }
+                    }
+                    onSuccess(ids)
+                },
+                onFailure = onFailure
+            )
     }
 
     /** Reads one campsite by its document id; the result is null if it no longer exists. */

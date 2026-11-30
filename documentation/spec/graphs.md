@@ -71,8 +71,8 @@ mapping line would not compile.)
 | `LotteryGraph.kt` | `LotteryGraph` (capital) | `NavGraphNodes.LotteryGraph` | `Screen.LotteryMonitor` | `LotteryMonitor`, `LotteryEdit`, `LotteryDetails`, `LotteryWaitlist` |
 | `NotificationGraph.kt` | `CorrespondenceGraph` (capital) | `NavGraphNodes.CorrespondenceGraph` | `Screen.Notifications` | `Notifications`, `Bookings`, `Messages`, `Inbox`, `BookingEntry`, `ChatReservationEntry` |
 | `ReservationGraph.kt` | `ReservationGraph` (capital) | `NavGraphNodes.ReservationGraph` | `Screen.Reservations` | `Reservations` |
-| `MiscGraph.kt` | `MiscGraph` (capital) | NONE — no `navigation<…>` wrapper | n/a | bare `Profile`, `Reports`, `QrLinkRoute` at the mount site (`Screen.Flagged` is declared but registered by NO graph; the old-code notice was deleted with the timeout) |
-| `DebuggingGraph.kt` | `DebugGraph` (capital) | NONE — no `navigation<…>` wrapper | n/a | bare `AdminProfileView`, `AdminNotificationView`, `AdminImages` at the mount site |
+| `MiscGraph.kt` | `MiscGraph` (capital) | NONE — no `navigation<…>` wrapper | n/a | bare `Profile`, `QrLinkRoute` at the mount site (`Screen.Flagged` is declared but registered by NO graph; `Screen.Reports` no longer exists at all — the admin's `Reports` tab and its screen were dropped; the old-code notice was deleted with the timeout) |
+| `DebuggingGraph.kt` | `DebugGraph` (capital) | NONE — no `navigation<…>` wrapper | n/a | bare `AdminProfileView`, `AdminNotificationView`, `AdminImages`, `AdminMessages` at the mount site |
 
 Name traps (file name ≠ member name, in two files):
 

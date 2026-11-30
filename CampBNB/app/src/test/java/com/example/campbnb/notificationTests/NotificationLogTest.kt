@@ -550,7 +550,7 @@ class NotificationLogTest {
         assertEquals(1, bars.count())
         assertEquals(
             "sent by the system  -  1 recipient(s)  -  no saved timestamp  -  " +
-                    "opens notifications  -  DB ID b1 - tap to open",
+                    "opens bookings/lottery  -  DB ID b1 - tap to open",
             bars[0].text
         )
         assertEquals(notificationLogKeyOf(entry), bars[0].logId)
@@ -575,7 +575,7 @@ class NotificationLogTest {
         assertEquals(1, bars.count())
         assertEquals(
             "sent by profile camper-9  -  1 recipient(s)  -  no saved timestamp  -  " +
-                    "opens reservations  -  DB ID s9 - tap to open",
+                    "opens bookings/lottery  -  DB ID s9 - tap to open",
             bars[0].text
         )
     }

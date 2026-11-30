@@ -40,8 +40,10 @@ sealed interface NotificationIntent {
     data class ReservationConfirmed(val reservation: ReservationModel) : NotificationIntent
 
     /**
-     * The entrant cancelled their own reservation. Only the owner hears, because the
-     * cancellation is the entrant's own action and the entrant already knows it.
+     * The entrant cancelled their own reservation. Both parties hear: the owner, whose dates
+     * are freed, and the entrant, who gets their own confirmation of the cancellation as a
+     * banner or a CSV (US 01.07.02). The entrant caused it, so both records are attributed
+     * to them.
      */
     data class ReservationCancelled(val reservation: ReservationModel) : NotificationIntent
 

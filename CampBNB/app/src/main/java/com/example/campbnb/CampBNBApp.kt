@@ -277,6 +277,8 @@ fun CampBnbApp(
         reservationRepo = deps.reservationRepository,
         campsiteRepo = deps.campsiteRepository,
         lotteryRepo = deps.lotteryRepository,
+        // Writes the entrant's cancellation receipt (CSV) to Downloads (US 01.07.02).
+        fileDownloadWriter = deps.fileDownloadWriter,
 
         userControl = deps.userController,
         notifControl = deps.notificationController,
@@ -309,7 +311,7 @@ fun CampBnbApp(
         // tab, an owner's are the reservations view (US 01.07.01).
         navToReservations = {
             bar.navigate(
-                if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+                if (currentRole() == UserRole.CAMPER) Screen.Bookings() else Screen.Reservations()
             )
         },
         // The lottery monitor is not a bottom bar tab, so the bar's graph does
@@ -319,7 +321,7 @@ fun CampBnbApp(
         },
         goToReservations = {
             bar.navigate(
-                if (currentRole() == UserRole.CAMPER) Screen.Bookings else Screen.Reservations
+                if (currentRole() == UserRole.CAMPER) Screen.Bookings() else Screen.Reservations()
             )
         },
 

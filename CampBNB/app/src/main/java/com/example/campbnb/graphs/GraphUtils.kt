@@ -35,8 +35,8 @@ sealed interface NavGraphNodes {
 fun graphNodeFor(screen: Screen): Any = when (screen) {
     Screen.Explore -> NavGraphNodes.ExploreGraph
     Screen.MyCampsites -> NavGraphNodes.CampsiteGraph
-    Screen.Messages, Screen.Bookings, Screen.Inbox -> NavGraphNodes.CorrespondenceGraph
-    Screen.Reservations -> NavGraphNodes.ReservationGraph
+    Screen.Messages, Screen.Bookings(), Screen.Inbox -> NavGraphNodes.CorrespondenceGraph
+    Screen.Reservations() -> NavGraphNodes.ReservationGraph
     else -> screen
 }
 
@@ -57,6 +57,6 @@ fun graphStartNodeFor(screen: Screen): Any = when (screen) {
     Screen.MyCampsites -> NavGraphNodes.CampsiteGraph
     Screen.LotteryMonitor -> NavGraphNodes.LotteryGraph
     Screen.Notifications -> NavGraphNodes.CorrespondenceGraph
-    Screen.Reservations -> NavGraphNodes.ReservationGraph
+    Screen.Reservations() -> NavGraphNodes.ReservationGraph
     else -> screen
 }

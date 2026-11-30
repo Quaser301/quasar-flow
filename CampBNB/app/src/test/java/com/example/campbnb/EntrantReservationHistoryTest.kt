@@ -130,4 +130,20 @@ class EntrantReservationHistoryTest {
         val endedButNotUpdated =
             reservation("ended", ReservationStatus.ACTIVE, "2026-11-01", "2026-11-02")
     }
+
+    @Test
+    fun hasCompletedStay_trueOnlyForReservationsThatEndedAndWereNotCancelledOrRejected() {
+        assertTrue(hasCompletedStay(reservation("past", ReservationStatus.PAST, "2026-11-20", "2026-11-22"), today))
+        assertTrue(
+            "an ended reservation the app has not moved to PAST yet still counts",
+            hasCompletedStay(reservation("ended-active", ReservationStatus.ACTIVE, "2026-11-20", "2026-11-22"), today)
+        )
+        assertFalse(hasCompletedStay(reservation("upcoming", ReservationStatus.PENDING, "2026-12-01", "2026-12-03"), today))
+        assertFalse(
+            "mid-stay is not a finished stay",
+            hasCompletedStay(reservation("mid", ReservationStatus.ACTIVE, "2026-11-28", "2026-11-30"), today)
+        )
+        assertFalse(hasCompletedStay(reservation("cancelled", ReservationStatus.CANCELLED, "2026-11-20", "2026-11-22"), today))
+        assertFalse(hasCompletedStay(reservation("rejected", ReservationStatus.REJECTED, "2026-11-20", "2026-11-22"), today))
+    }
 }

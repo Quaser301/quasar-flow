@@ -42,6 +42,7 @@ open fun getAll(onSuccess: (List<Campsite>) -> Unit, onFailure: (Exception) -> U
 open fun getAllRatings(onSuccess: (List<Rating>) -> Unit, onFailure: (Exception) -> Unit)
 open fun saveRating(rating: Rating, onComplete: (Result<Exception?>) -> Unit)
 open fun getByOwner(ownerId: String, onSuccess: (List<Campsite>) -> Unit, onFailure: (Exception) -> Unit)
+open fun getStayedCampsiteIds(userId: String, onSuccess: (Set<String>) -> Unit, onFailure: (Exception) -> Unit)
 ```
 
 Contracts:
@@ -50,6 +51,11 @@ Contracts:
 - `getByOwner`: exactly the campsites whose `ownerId` field equals the argument.
 - `saveRating` re-save of an id replaces the previous rating (same id, overwrite) — a
   re-rate does not append.
+- `getStayedCampsiteIds` (US 01.13.01, 01.13.02): queries the RESERVATIONS collection for
+  `entrantId` equals the user, and answers the SET of `campsiteId`s whose reservation models
+  pass models.md's `hasCompletedStay` — cancelled, rejected and not-yet-ended stays are not in
+  it. The rule lives in that one model function, so the gate for rating and the Past tab's
+  "Completed" chip cannot disagree; this seam adds no date test of its own.
 
 ## LotteryRepository.kt — lotteries and waiting lists
 
@@ -105,6 +111,7 @@ interface MessageRepository {
     fun listenForUser(userId: String, onUpdate: (List<Message>) -> Unit, onError: (Exception) -> Unit): () -> Unit
     fun listenForReservation(reservationId: String, onUpdate: (List<Message>) -> Unit, onError: (Exception) -> Unit): () -> Unit
     fun markRead(messageIds: List<String>, onDone: (Result<Unit>) -> Unit)
+    fun readAll(onSuccess: (List<Message>) -> Unit, onError: (Exception) -> Unit)
 }
 ```
 
@@ -114,6 +121,9 @@ Contracts the seam itself states (true of every implementation):
 - `listenForUser` / `listenForReservation` return a function that stops the listener; the
   caller must call it when its screen goes away.
 - An empty `markRead` list is a success: `onDone(Result.success(Unit))` with no write.
+- `readAll` reads every message ONCE — not live, since the admin's log is a record of what
+  was already sent (US 03.12.01). The seam says nothing about order; only the provider below
+  does.
 
 ## FirestoreMessageRepository.kt — the real provider
 
@@ -130,6 +140,9 @@ the interface instead):
 - `markRead` drops blank ids, deduplicates, and writes in batches of at most 500, setting
   field `status` to `MessageStatus.READ.name`. One answer only: the first failure wins and
   suppresses later success reports; success is reported when every batch has completed.
+- `readAll` is one unfiltered `collection.get()` and hands back `snapshot.toObjects(Message)`
+  in whatever order the store returns — no sort, no filter. The admin's log sorts them itself
+  (ui.md, `AdminMessagesScreen`).
 
 ## NotificationRepository.kt — the one-entry-point store seam
 

@@ -41,7 +41,7 @@ data class HomeTab(val label: String, val destination: Screen)
 fun tabsFor(role: UserRole): List<HomeTab> = when (role) {
     UserRole.CAMPER -> listOf(
         HomeTab("Explore", Screen.Explore),
-        HomeTab("Reservations", Screen.Bookings),
+        HomeTab("Reservations", Screen.Bookings()),
         HomeTab("Inbox", Screen.Inbox),
         HomeTab("Profile", Screen.Profile)
     )
@@ -51,15 +51,14 @@ fun tabsFor(role: UserRole): List<HomeTab> = when (role) {
         HomeTab("Inbox", Screen.Inbox),
         HomeTab("Profile", Screen.Profile)
     )
-    // An admin acts as an owner, so their bar carries the screens an owner reaches:
-    // the correspondence Inbox and their own Profile, alongside the admin's own views.
+    // An admin acts as an owner, so their bar carries their own Profile alongside the
+    // admin's own views.
     UserRole.ADMIN -> listOf(
         HomeTab("Explore", Screen.Explore),
-        HomeTab("Inbox", Screen.Messages),
-        HomeTab("Reports", Screen.Reports),
+        HomeTab("Message Logs", Screen.AdminMessages),
         HomeTab("Images", Screen.AdminImages),
         HomeTab("Profiles", Screen.AdminProfileView),
-        HomeTab("Notifications", Screen.AdminNotificationView),
+        HomeTab("Notification Logs", Screen.AdminNotificationView),
         HomeTab("Profile", Screen.Profile)
     )
 }

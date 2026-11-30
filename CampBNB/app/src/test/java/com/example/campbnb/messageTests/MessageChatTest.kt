@@ -63,6 +63,12 @@ class ChatStore : MessageRepository {
         readIds.addAll(messageIds)
         onDone(Result.success(Unit))
     }
+
+    // The admin's one-shot read of every message. The chat cases never ask for it; a
+    // store that keeps what it was handed answers with exactly that.
+    override fun readAll(onSuccess: (List<Message>) -> Unit, onError: (Exception) -> Unit) {
+        onSuccess(saved.toList())
+    }
 }
 
 /** Hears the notice that follows a saved message, so the test can assert it happened. */

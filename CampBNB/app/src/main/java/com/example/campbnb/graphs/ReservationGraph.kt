@@ -3,6 +3,7 @@ package com.example.campbnb.graphs
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.navigation
+import androidx.navigation.toRoute
 import com.example.campbnb.Screen
 import com.example.campbnb.data.CampsiteRepository
 import com.example.campbnb.data.FileDownloadWriter
@@ -36,7 +37,7 @@ fun NavGraphBuilder.ReservationGraph(
 
     onNavBack: () -> Unit,
 ) {
-    navigation<NavGraphNodes.ReservationGraph>(startDestination = Screen.Reservations) {
+    navigation<NavGraphNodes.ReservationGraph>(startDestination = Screen.Reservations()) {
         // Reservations: the view opened by a notification tap, the owner's My Campsites
         // link and the camper's bottom tab. The private panel below owns the loading and
         // drawing, so all entries share one wiring.
@@ -45,7 +46,9 @@ fun NavGraphBuilder.ReservationGraph(
         // tab lands in the view itself, no second button asking again. Back pops
         // the tab's own frame on the nested graph, which lands the bar back on
         // the first tab — Explore stays under every other tab.
-        composable<Screen.Reservations> {
+        composable<Screen.Reservations> { backStackEntry ->
+            val route = backStackEntry.toRoute<Screen.Reservations>()
+
             ReservationsPanel(
                 userID,
                 campsiteRepo,
@@ -56,10 +59,10 @@ fun NavGraphBuilder.ReservationGraph(
                 fileDownloadWriter,
                 userController = userController,
                 savedUsers = userModel,
-                goBack = onNavBack
+                goBack = onNavBack,
+                initialFilter = route.initialFilter
             )
         }
-
 
     }
 }

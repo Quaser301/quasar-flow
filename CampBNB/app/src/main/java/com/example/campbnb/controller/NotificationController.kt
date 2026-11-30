@@ -7,6 +7,7 @@ import com.example.campbnb.models.Campsite
 import com.example.campbnb.models.Lottery
 import com.example.campbnb.models.Message
 import com.example.campbnb.models.Notification
+import com.example.campbnb.models.NotificationAudience
 import com.example.campbnb.models.NotificationIntent
 import com.example.campbnb.models.PolicyReason
 import com.example.campbnb.models.policyReasonText
@@ -182,16 +183,18 @@ class NotificationController(
     /**
      * Who an event has to be told to, taken from the event's own data.
      *
-     * A reservation's confirmation reaches both of its parties because the entrant booked the
-     * dates and the owner is the other half of the booking (US 01.05.01); a cancellation or
-     * rejection reaches only the party that did not cause it. Blanks are dropped and
-     * duplicates folded, so one record is ever stored per user per event.
+     *  A reservation's confirmation reaches both of its parties because the entrant booked the
+     *      * dates and the owner is the other half of the booking (US 01.05.01). A cancellation also
+     *      * reaches both: the owner is told the dates are free, and the entrant gets their own
+     *      * confirmation of the cancellation (US 01.07.02). A rejection reaches only the party that
+     *      * did not cause it. Blanks are dropped and duplicates folded, so one record is ever stored
+     *      * per user per event
      */
     private fun recipientsOf(intent: NotificationIntent): List<String> = when (intent) {
         is NotificationIntent.ReservationConfirmed ->
             listOf(intent.reservation.ownerId, intent.reservation.entrantId)
 
-        is NotificationIntent.ReservationCancelled -> listOf(intent.reservation.ownerId)
+        is NotificationIntent.ReservationCancelled -> listOf(intent.reservation.ownerId, intent.reservation.entrantId)
         is NotificationIntent.ReservationRejected -> listOf(intent.reservation.entrantId)
         is NotificationIntent.MessageArrived -> listOf(intent.message.recipientId)
 
@@ -282,10 +285,17 @@ class NotificationController(
         val causedBy =
             if (type == NotificationType.REJECTION) reservation.ownerId else reservation.entrantId
 
+        val audience = when (recipientId) {
+            reservation.ownerId -> NotificationAudience.OWNER
+            reservation.entrantId -> NotificationAudience.ENTRANT
+            else -> NotificationAudience.GENERAL
+        }
+
         return Notification(
             recipientId = recipientId,
             senderId = causedBy,
             type = type,
+            audience = audience,
             title = title,
             message = body,
             reservationId = reservation.lotteryEntryId,

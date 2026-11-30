@@ -9,6 +9,10 @@ import com.example.campbnb.models.LotteryModel
 import com.example.campbnb.models.LotteryStatus
 import com.example.campbnb.models.NotificationIntent
 import com.example.campbnb.models.WaitingListEntry
+import kotlin.math.abs
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import com.example.campbnb.models.LotteryEntryStatus
 
 private val DAY_MILLIS = 24L * 60L * 60L * 1000L
@@ -594,7 +598,6 @@ class LotteryController(
             }
         )
     }
-
 
     private fun updateDrawnEntryStatuses(
         entries: List<WaitingListEntry>,

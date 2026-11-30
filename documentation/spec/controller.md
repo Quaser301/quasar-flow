@@ -275,6 +275,11 @@ except where stated. All model writes go through the setters specified in `viewM
 
 - `loadAll()` / `loadRatings()`: whole store into the model; a store failure sets
   `Could not load campsites: <msg>` / `Could not load ratings: <msg>`.
+- `loadStays(userId)`: blank `userId` → NOTHING happens (no read, no message). Otherwise
+  `repo.getStayedCampsiteIds(userId)` → `model.setStayedCampsites(ids)`; a store failure sets
+  `Could not check your stays: <msg>`. This is the stay gate's read (US 01.13.01, 01.13.02) —
+  the rule of which stays count lives once in models.md's `hasCompletedStay`, and the gate
+  itself (`CampsiteModel.hasStayed`) is read by nothing yet (models.md says so).
 - `search(query, filters: SearchFilters)`: keep a campsite only if ALL of:
   - text: blank `query` (after trim) matches everything; otherwise it is
     `contains(ignoreCase)` in `campName` OR `campLoc` OR ANY tag.

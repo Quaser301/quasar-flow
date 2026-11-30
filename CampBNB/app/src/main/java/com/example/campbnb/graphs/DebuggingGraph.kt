@@ -13,6 +13,9 @@ import com.example.campbnb.ui.admin.AdminProfilesScreen
 import com.example.campbnb.ui.components.profileLabelOf
 import com.example.campbnb.ui.notification.NotificationLogScreen
 import com.example.campbnb.ui.admin.AdminImagesScreen
+import com.example.campbnb.data.FirestoreMessageRepository
+import com.example.campbnb.data.MessageRepository
+import com.example.campbnb.ui.admin.AdminMessagesScreen
 
 fun NavGraphBuilder.DebugGraph(
     onNavBack: () -> Unit,
@@ -23,7 +26,9 @@ fun NavGraphBuilder.DebugGraph(
 
     userModel: UserModel,
 
-    adminController: AdminController
+    adminController: AdminController,
+
+    messageRepository: MessageRepository = FirestoreMessageRepository()
 ) {
     // Both debug views are registered bare, not under a graph node: a caller that opens
     // one of them from the bottom bar names the screen it wants, and entering a node
@@ -83,6 +88,18 @@ fun NavGraphBuilder.DebugGraph(
         AdminImagesScreen(
             back = onNavBack,
             adminController = adminController
+        )
+    }
+
+    // The admin's Messages tab: every owner's sent messages, read-only (US 03.12.01).
+    composable<Screen.AdminMessages> {
+        LaunchedEffect(Unit) {
+            userController.loadAllUsers()
+        }
+        AdminMessagesScreen(
+            back = onNavBack,
+            messageRepository = messageRepository,
+            userModel = userModel
         )
     }
 }

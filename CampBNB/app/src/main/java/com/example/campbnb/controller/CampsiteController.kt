@@ -35,6 +35,21 @@ class CampsiteController (
     }
 
     /**
+     * Loads the campsites this user has finished a stay at. Only those campsites can be rated
+     * or reviewed by them (US 01.13.01, 01.13.02).
+     */
+    fun loadStays(userId: String) {
+        if (userId.isBlank()) {
+            return
+        }
+        repo.getStayedCampsiteIds(
+            userId,
+            onSuccess = { ids -> model.setStayedCampsites(ids) },
+            onFailure = { error -> model.setStatusMessage("Could not check your stays: " + error.message) }
+        )
+    }
+
+    /**
      * Shows only the campsites that match [query] (name, location or a tag) and every filter
      * set in [filters] (US 01.01.01, 01.01.02, 01.01.03).
      */
@@ -149,7 +164,8 @@ class CampsiteController (
 
     /**
      * Saves a 1-5 star rating; rating again replaces the old one (US 01.13.01). The review
-     * the user already wrote stays attached to the new rating.
+     * the user already wrote stays attached to the new rating. The user must have completed a
+     * stay at the campsite.
      *
      * @param userName The name shown beside the rating on the reviews screen. If blank, the
      * name saved with the user's earlier rating (if any) is kept.
@@ -157,6 +173,10 @@ class CampsiteController (
     fun saveRating(campsiteId: String, userId: String, stars: Int, userName: String = "") {
         if (userId.isBlank()) {
             model.setStatusMessage("Please sign in before rating")
+            return
+        }
+        if (!model.hasStayed(campsiteId)) {
+            model.setStatusMessage(STAY_REQUIRED_MESSAGE)
             return
         }
         if (stars < 1 || stars > 5) {
@@ -188,8 +208,8 @@ class CampsiteController (
 
     /**
      * Posts the written review attached to the user's star rating of a campsite, or replaces
-     * their earlier review (US 01.13.02). The user must have rated the campsite first, because
-     * the rating and the review are saved together.
+     * their earlier review (US 01.13.02). The user must have completed a stay at the campsite,
+     * and must have rated it first, because the rating and the review are saved together.
      *
      * @param userName The name shown beside the review on the reviews screen.
      * @param text The review. Blank text is refused; surrounding spaces are removed.
@@ -197,6 +217,10 @@ class CampsiteController (
     fun saveReview(campsiteId: String, userId: String, userName: String, text: String) {
         if (userId.isBlank()) {
             model.setStatusMessage("Please sign in before posting a review")
+            return
+        }
+        if (!model.hasStayed(campsiteId)) {
+            model.setStatusMessage(STAY_REQUIRED_MESSAGE)
             return
         }
         val earlier = model.findRating(campsiteId, userId)
@@ -461,5 +485,6 @@ class CampsiteController (
     companion object {
         /** The longest review allowed, so a review card stays a sensible size. */
         const val MAX_REVIEW_LENGTH = 500
+        const val STAY_REQUIRED_MESSAGE = "Only guests who have stayed at this campsite can rate or review it"
     }
 }
