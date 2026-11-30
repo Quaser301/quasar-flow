@@ -7,6 +7,7 @@ import com.example.campbnb.viewModels.AppView
 import com.example.campbnb.viewModels.AppViewSettingController
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -17,6 +18,8 @@ import org.junit.Test
  */
 @OptIn(ExperimentalTestApi::class)
 class AppViewComponentsTest {
+    @get:Rule
+    val rule = createComposeRule()
 
     @Test
     fun test_InitialInvalidViewReturnsImmediately() {
@@ -25,7 +28,6 @@ class AppViewComponentsTest {
         val controller = AppViewSettingController()
         var returnedFrom = false
 
-        val rule = createComposeRule()
         rule.setContent {
             AppViewModificationIsValidForCurrentWindowChecker(
                 returnTo = { returnedFrom = true },
@@ -47,7 +49,6 @@ class AppViewComponentsTest {
         val controller = AppViewSettingController()
         var returnedFrom = false
 
-        val rule = createComposeRule()
         rule.setContent {
             AppViewModificationIsValidForCurrentWindowChecker(
                 returnTo = { returnedFrom = true },
@@ -70,7 +71,6 @@ class AppViewComponentsTest {
         val controller = AppViewSettingController()
         var returnedFrom = false
 
-        val rule = createComposeRule()
         rule.setContent {
             AppViewModificationIsValidForCurrentWindowChecker(
                 returnTo = { returnedFrom = true },
@@ -101,7 +101,6 @@ class AppViewComponentsTest {
         val controller = AppViewSettingController()
         var returnedFrom = false
 
-        val rule = createComposeRule()
         rule.setContent {
             AppViewModificationIsValidForCurrentWindowChecker(
                 returnTo = { returnedFrom = true },
