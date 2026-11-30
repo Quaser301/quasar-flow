@@ -673,7 +673,10 @@ draws a raw key at all, and a lottery's state is drawn in the app's own words th
 `describeLotteryStatus`, never as the enum spelling; the edit's invitation picker names
 each candidate through `profileLabelOf` and draws NO key under the name (the raw UUID row
 under every candidate was the owner's view of a database value), and its force-close hands
-`forceCloseLottery` a resolver built the same way;
+`forceCloseLottery` a resolver built the same way, and hands it an `onLotteryUpdated` that
+writes the drawn record into the shared `LotterySelectedViewModel` (viewModels.md), so the
+details page shows the draw the moment the record is stored — controller.md owns when that
+callback runs, which is on either answer about the entrants' statuses;
 edit's invited-owner panel is a FIXED-VISIBLE-HEIGHT scrollable sheet, not a dropdown:
 six rows visible at 56.dp each (sheet height = `rowHeight × visibleRows`, and the
 multiplication is only ever Dp × Int), rows full-width at one row height with a checkbox

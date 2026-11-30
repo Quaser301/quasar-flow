@@ -1,5 +1,8 @@
 package com.example.campbnb.ui.lottery
 
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +124,8 @@ class LotteryEditActivity(
         userRepository: UserRepository,
         initialLottery: Lottery? = null,
         ownerId: String = "",
-        deviceID: String
+        deviceID: String,
+        onLotteryUpdated: (Lottery) -> Unit = {}
     ) {
         AppViewModificationIsValidForCurrentWindowChecker(
             returnHome,
@@ -136,6 +140,9 @@ class LotteryEditActivity(
 
         var selectedCampsites by remember { mutableStateOf<Set<Campsite>>(emptySet()) }
         var dropdownExpanded by remember { mutableStateOf(false) }
+        val context = LocalContext.current
+        var showForceCloseDialog by remember { mutableStateOf(false) }
+        var isForceClosing by remember { mutableStateOf(false) }
 
         var numberOfWinners by remember { mutableStateOf("") }
         var waitlistCapacity by remember { mutableStateOf("") }
@@ -995,26 +1002,79 @@ class LotteryEditActivity(
                 // the closed record rather than the parameters this form still holds.
                 var forceClosed by remember { mutableStateOf(false) }
                 Button(
-                    enabled = !forceClosed,
+                    enabled = !forceClosed && !closingLottery.drawn && !isForceClosing,
                     onClick = {
-                        controller.forceCloseLottery(
-                            lottery = closingLottery,
-                            nameOfCampsite = { id ->
-                                campsiteLabelOf(ownerCampsitesList.firstOrNull { it.id == id })
-                            },
-                            onDone = { stored ->
-                                if (stored) {
-                                    forceClosed = true
-                                    navigateBackwards()
-                                }
-                            }
-                        )
+                        showForceCloseDialog = true
                     },
                     modifier = Modifier.testTag("force_close").fillMaxWidth().padding(top = 12.dp)
                 ) {
                     Text("Force Close")
                 }
             }
+        }
+        if (showForceCloseDialog && initialLottery != null) {
+            val closingLottery = initialLottery
+
+            AlertDialog(
+                onDismissRequest = {
+                    showForceCloseDialog = false
+                },
+                title = {
+                    Text("Force Close Lottery")
+                },
+                text = {
+                    Text("Are you sure you want to close and draw this lottery?")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showForceCloseDialog = false
+                            isForceClosing = true
+
+                            controller.forceCloseLottery(
+                                lottery = closingLottery,
+                                nameOfCampsite = { id ->
+                                    ownerCampsitesList.firstOrNull { it.id == id }?.campName
+                                        ?: id
+                                },
+                                onLotteryUpdated = { updatedLottery ->
+                                    onLotteryUpdated(updatedLottery)
+                                },
+                                onDone = { success ->
+                                    isForceClosing = false
+
+                                    if (success) {
+                                        Toast.makeText(
+                                            context,
+                                            "Lottery closed successfully",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+
+                                        navigateBackwards()
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            model.statusMessage,
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            )
+                        }
+                    ) {
+                        Text("Confirm")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showForceCloseDialog = false
+                        }
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
         }
 
         // Modals for Date Range Pickers
