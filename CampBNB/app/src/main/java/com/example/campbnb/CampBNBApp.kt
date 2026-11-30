@@ -238,7 +238,7 @@ fun CampBnbApp(
             nav.navigate(Screen.LotteryMonitor)
         },
         onOpenReservations = {
-            nav.navigate(Screen.Reservations)
+            nav.navigate(Screen.Reservations())
         },
         onOpenWaitlists = {
             nav.navigate(Screen.Waitlists)
