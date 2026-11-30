@@ -1,7 +1,6 @@
 package com.example.campbnb.ui.map
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,12 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,10 +42,12 @@ import com.example.campbnb.models.findPin
 import com.example.campbnb.models.formatDistance
 import com.example.campbnb.models.formatLatLng
 import com.example.campbnb.models.lineToGeoJson
+import com.example.campbnb.models.pinsBeyondRadius
 import com.example.campbnb.models.pinsToGeoJson
 import com.example.campbnb.models.pinsWithinRadius
 import com.example.campbnb.models.pointToGeoJson
 import com.example.campbnb.models.zoomForRadius
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.jsonPrimitive
 import org.maplibre.compose.camera.CameraPosition
@@ -69,8 +70,8 @@ import org.maplibre.spatialk.geojson.Position
  * Map data (c) OpenStreetMap contributors; the map shows its own attribution.
  *
  * Three composables:
- *  - PinMap: the shared map. Draws a radius ring, a line to the selected pin, campsite pins,
- *    one highlighted pin and the user's dot, with zoom buttons. Reports pin and map taps.
+ *  - PinMap: the shared map. Draws a radius ring, a line to the selected pin, campsite pins
+ *    (green) and far pins (grey), one highlighted pin and the user's dot, with zoom buttons. Reports pin and map taps.
  *  - CampsiteMapScreen: the screen used from Explore (radius + pins near me) and from the
  *    details page (one campsite highlighted among the others).
  *  - LocationPickerScreen: lets an owner drop a pin when registering a campsite.
@@ -80,15 +81,31 @@ private const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
 private val PinGreen = Color(0xFF2E7D32)
 private val PinHighlight = Color(0xFFE65100)
+private val PinGrey = Color(0xFF9E9E9E)
 private val UserBlue = Color(0xFF1E88E5)
 
-private val RADIUS_CHOICES_KM = listOf(10, 25, 50, 100, 250)
+private const val MIN_RADIUS_KM = 10
+private const val MAX_RADIUS_KM = 1000
+private const val DEFAULT_RADIUS_KM = 25
+
+/** Snaps a raw slider value to the nearest 5 km, kept inside the allowed range. */
+private fun snapRadius(raw: Float): Int {
+    var km = (raw / 5f).roundToInt() * 5
+    if (km < MIN_RADIUS_KM) {
+        km = MIN_RADIUS_KM
+    }
+    if (km > MAX_RADIUS_KM) {
+        km = MAX_RADIUS_KM
+    }
+    return km
+}
 
 /** The GeoJSON text of every layer, rebuilt whenever the inputs change. */
 private data class MapJson(
     val ring: String,
     val link: String,
     val pins: String,
+    val farPins: String,
     val highlight: String,
     val user: String
 )
@@ -98,6 +115,7 @@ private data class MapJson(
  * otherwise the user pans and zooms freely (gestures or the + / - buttons).
  *
  * @param pins The campsite pins to draw (green).
+ * @param farPins Pins outside the radius, drawn grey beneath the green ones.
  * @param highlightedId The pin drawn larger and orange, or null.
  * @param userLocation The blue "you are here" dot, or null.
  * @param ringCenter Centre of the radius ring, or null for no ring.
@@ -118,13 +136,17 @@ fun PinMap(
     onPinClick: (String) -> Unit,
     onMapTap: (LatLng) -> Boolean,
     modifier: Modifier = Modifier,
-    linkTo: LatLng? = null
+    linkTo: LatLng? = null,
+    farPins: List<MapPin> = emptyList()
 ) {
     var ringJson = EMPTY_GEOJSON
     if (ringCenter != null) {
         ringJson = circleToGeoJson(ringCenter, ringKm)
     }
-    val highlightPin = findPin(pins, highlightedId)
+    var highlightPin = findPin(pins, highlightedId)
+    if (highlightPin == null) {
+        highlightPin = findPin(farPins, highlightedId)
+    }
     var highlightList = emptyList<MapPin>()
     if (highlightPin != null) {
         highlightList = listOf(highlightPin)
@@ -136,6 +158,7 @@ fun PinMap(
             ring = ringJson,
             link = lineToGeoJson(ringCenter, linkTo),
             pins = pinsToGeoJson(pins),
+            farPins = pinsToGeoJson(farPins),
             highlight = pinsToGeoJson(highlightList),
             user = pointToGeoJson(userLocation)
         )
@@ -157,6 +180,7 @@ fun PinMap(
         val ringSource = rememberGeoJsonSource(GeoJsonData.JsonString(json.ring))
         val linkSource = rememberGeoJsonSource(GeoJsonData.JsonString(json.link))
         val pinSource = rememberGeoJsonSource(GeoJsonData.JsonString(json.pins))
+        val farPinSource = rememberGeoJsonSource(GeoJsonData.JsonString(json.farPins))
         val highlightSource = rememberGeoJsonSource(GeoJsonData.JsonString(json.highlight))
         val userSource = rememberGeoJsonSource(GeoJsonData.JsonString(json.user))
 
@@ -177,6 +201,24 @@ fun PinMap(
             source = linkSource,
             color = const(PinHighlight),
             width = const(3.dp)
+        )
+        CircleLayer(
+            id = "far-pins",
+            source = farPinSource,
+            radius = const(8.dp),
+            color = const(PinGrey),
+            strokeColor = const(Color.White),
+            strokeWidth = const(2.dp),
+            hitPadding = 12.dp,
+            onClick = { features ->
+                if (features.isNotEmpty()) {
+                    val id = features[0].properties?.get("id")?.jsonPrimitive?.content
+                    if (id != null) {
+                        pinClickState.value(id)
+                    }
+                }
+                ClickResult.Consume
+            }
         )
         CircleLayer(
             id = "pins",
@@ -293,7 +335,8 @@ fun PinMap(
  * Full-screen campsite map.
  *
  * With [focusId] null (opened from Explore) it asks for the device location, shows the user's
- * dot, a radius ring the user picks, and only the campsites inside that ring. Tapping a pin
+ * dot, a radius ring the user sets with a 10-1000 km slider, every campsite as a pin (green
+ * inside the ring, grey outside it). Tapping a pin
  * highlights it, draws a line to it from the user's dot and shows a card with the distance;
  * if [onOpenCampsite] is given the card has a "View details" button.
  *
@@ -313,7 +356,10 @@ fun CampsiteMapScreen(
     onClose: () -> Unit,
     onOpenCampsite: ((String) -> Unit)? = null
 ) {
-    var radiusKm by rememberSaveable { mutableStateOf(25) }
+    // radiusKm follows the slider live (ring, colours, label); cameraRadiusKm only changes
+    // when the finger lifts, so the camera does not re-zoom on every drag step.
+    var radiusKm by rememberSaveable { mutableStateOf(DEFAULT_RADIUS_KM) }
+    var cameraRadiusKm by rememberSaveable { mutableStateOf(DEFAULT_RADIUS_KM) }
     var userPos by remember { mutableStateOf<LatLng?>(null) }
     var locationNote by remember { mutableStateOf("") }
     var settingLocation by remember { mutableStateOf(false) }
@@ -343,18 +389,20 @@ fun CampsiteMapScreen(
     val searchCenter = userPos ?: DEFAULT_MAP_CENTER
 
     var shownPins = pins
+    var farPins = emptyList<MapPin>()
     if (exploring) {
         shownPins = pinsWithinRadius(pins, searchCenter, radiusKm.toDouble())
+        farPins = pinsBeyondRadius(pins, searchCenter, radiusKm.toDouble())
     }
 
     var cameraCenter = searchCenter
-    var cameraZoom = zoomForRadius(searchCenter.latitude, radiusKm.toDouble())
+    var cameraZoom = zoomForRadius(searchCenter.latitude, cameraRadiusKm.toDouble())
     if (focusPin != null) {
         cameraCenter = LatLng(focusPin.latitude, focusPin.longitude)
         cameraZoom = 11.0
     }
 
-    val cardPin = findPin(shownPins, selectedId) ?: focusPin
+    val cardPin = findPin(pins, selectedId) ?: focusPin
 
     var linkTarget: LatLng? = null
     var distanceText: String? = null
@@ -370,6 +418,7 @@ fun CampsiteMapScreen(
             cameraCenter = cameraCenter,
             cameraZoom = cameraZoom,
             pins = shownPins,
+            farPins = farPins,
             highlightedId = selectedId ?: focusId,
             userLocation = if (exploring) userPos else null,
             ringCenter = if (exploring) searchCenter else null,
@@ -416,17 +465,25 @@ fun CampsiteMapScreen(
 
                 if (exploring) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        for (choice in RADIUS_CHOICES_KM) {
-                            FilterChip(
-                                modifier = Modifier.testTag("radius_$choice"),
-                                selected = radiusKm == choice,
-                                onClick = { radiusKm = choice },
-                                label = { Text("$choice km") }
-                            )
-                        }
+                        Slider(
+                            modifier = Modifier.weight(1f).testTag("radius_slider"),
+                            value = radiusKm.toFloat(),
+                            valueRange = MIN_RADIUS_KM.toFloat()..MAX_RADIUS_KM.toFloat(),
+                            onValueChange = { raw ->
+                                radiusKm = snapRadius(raw)
+                            },
+                            onValueChangeFinished = {
+                                cameraRadiusKm = radiusKm
+                            }
+                        )
+                        Text(
+                            modifier = Modifier.width(72.dp).testTag("radius_label"),
+                            text = "$radiusKm km",
+                            style = MaterialTheme.typography.titleSmall
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),

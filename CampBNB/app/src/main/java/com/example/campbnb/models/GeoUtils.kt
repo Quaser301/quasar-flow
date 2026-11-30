@@ -124,6 +124,18 @@ fun pinsWithinRadius(pins: List<MapPin>, center: LatLng, radiusKm: Double): List
     return inside
 }
 
+/** The pins that are further than [radiusKm] from [center]. */
+fun pinsBeyondRadius(pins: List<MapPin>, center: LatLng, radiusKm: Double): List<MapPin> {
+    val outside = mutableListOf<MapPin>()
+    for (pin in pins) {
+        val away = distanceKm(center, LatLng(pin.latitude, pin.longitude))
+        if (away > radiusKm) {
+            outside.add(pin)
+        }
+    }
+    return outside
+}
+
 /** A zoom level at which a circle of [radiusKm] around [latitude] fits a phone screen. */
 fun zoomForRadius(latitude: Double, radiusKm: Double): Double {
     val diameterMeters = radiusKm * 2000.0 * 1.25
