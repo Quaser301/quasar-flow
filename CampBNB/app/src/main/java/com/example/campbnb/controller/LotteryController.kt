@@ -376,6 +376,7 @@ class LotteryController(
     fun forceCloseLottery(
         lottery: Lottery,
         nameOfCampsite: (String) -> String = { id -> id },
+        onLotteryUpdated: (Lottery) -> Unit = {},
         onDone: (Boolean) -> Unit = {}
     ) {
         repo.getEntries(
@@ -419,6 +420,7 @@ class LotteryController(
                             )
                         )
                         model.setStatusMessage("The lottery was closed and drawn")
+                        onLotteryUpdated(closed)
                         onDone(true)
                     },
                     onFailure = { error ->

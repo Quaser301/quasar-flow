@@ -67,7 +67,10 @@ fun NavGraphBuilder.LotteryGraph(
                 controller = controller,
                 userRepository = userRepo,
                 initialLottery = selectedLottery.value,
-                deviceID = deviceID
+                deviceID = deviceID,
+                onLotteryUpdated = { newLottery ->
+                    lottery.updateLottery(newLottery)
+                }
             )
         }
 
