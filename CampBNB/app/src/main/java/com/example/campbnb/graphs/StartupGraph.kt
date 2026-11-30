@@ -119,8 +119,13 @@ fun NavGraphBuilder.startupGraph(
                     // already carrying the role by the time Home first draws its tabs
                     // (on a failed save the view still switches, as before).
                     userController.chooseRole(chosenRole) { granted ->
-                        changeAppViewTo(targetView)
-                        navToHomePage(role)
+                        // Only the admin role is refused outright (the device is not
+                        // registered as an admin); the other roles still switch view
+                        // when their save fails, as before.
+                        if (granted || role != UserRole.ADMIN) {
+                            changeAppViewTo(targetView)
+                            navToHomePage(role)
+                        }
                     }
                 }
             )

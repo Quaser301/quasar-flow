@@ -23,16 +23,30 @@ open class CampsiteRemovalRepository {
         )
     }
 
-    /** Reads the campsite's active reservations that have not ended yet. */
+    /**
+     * Reads the campsite's pending and active reservations that have not ended yet. Both
+     * hold dates, and a pending one is the common case (it stays pending until its start
+     * date), so both have to be cancelled with the campsite.
+     */
     open fun getActiveReservations(
         campsiteId: String,
         onSuccess: (List<ReservationModel>) -> Unit,
         onFailure: (Exception) -> Unit
     ) {
-        reservations.getActive(campsiteId, onSuccess, onFailure)
+        reservations.getPending(
+            campsiteId,
+            onSuccess = { pending ->
+                reservations.getActive(
+                    campsiteId,
+                    onSuccess = { active -> onSuccess(pending + active) },
+                    onFailure = onFailure
+                )
+            },
+            onFailure = onFailure
+        )
     }
 
-    /** Reads one entrant's active reservations that have not ended yet. */
+    /** Reads one entrant's pending and active reservations that have not ended yet. */
     open fun getActiveReservationsOfEntrant(
         entrantId: String,
         onSuccess: (List<ReservationModel>) -> Unit,
@@ -44,7 +58,9 @@ open class CampsiteRemovalRepository {
                 val today = DateUtils.today()
                 val upcoming = mutableListOf<ReservationModel>()
                 for (reservation in all) {
-                    if (reservation.status == ReservationStatus.ACTIVE && reservation.endDate >= today) {
+                    val holdsDates = reservation.status == ReservationStatus.ACTIVE ||
+                            reservation.status == ReservationStatus.PENDING
+                    if (holdsDates && reservation.endDate >= today) {
                         upcoming.add(reservation)
                     }
                 }

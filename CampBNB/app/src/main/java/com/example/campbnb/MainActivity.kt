@@ -1,6 +1,7 @@
 package com.example.campbnb
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -48,9 +49,8 @@ class MainActivity : ComponentActivity() {
     private val cameraAnswerId = 1
 
     // The device answers with one result per permission it was asked about, and this
-    // is the value that means the user allowed it. The device names this constant in
-    // its own permission-result class, which this platform's stubs do not carry.
-    private val permissionAllowed = 1
+    // is the value that means the user allowed it (PERMISSION_GRANTED is 0, not 1).
+    private val permissionAllowed = PackageManager.PERMISSION_GRANTED
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +65,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleNotificationIntent(intent)
             handleQrLinkIntent(intent)
+
+            // Nothing else moves a reservation from PENDING to ACTIVE when its start
+            // date arrives, and the owner's Active and Past tabs read ACTIVE ones. A
+            // failed run is simply retried on the next launch.
+            AppContainer.reservationRepository.activateDueReservations { }
         }
 
         // The scanner screen needs the device's camera, and only this app can ask the
