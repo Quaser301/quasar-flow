@@ -190,6 +190,60 @@ class AdminController(
     }
 
     /**
+     * Makes the profile with [userId] an admin as well, by adding the ADMIN role to the roles
+     * it already holds. Nothing else on the profile changes, so the user keeps all of their
+     * existing data and can cycle between views like any admin. Reloads the admin's list of
+     * users afterwards so the row shows the new role.
+     *
+     * Refused (nothing is changed) if the signed-in user is not an admin, the id is blank,
+     * the profile no longer exists, or the profile is already an admin.
+     *
+     * @param userId The id of the profile to promote.
+     * @param onDone Called once with whether it worked and a message the screen can show.
+     */
+    fun makeAdmin(
+        userId: String,
+        onDone: (Boolean, String) -> Unit
+    ) {
+        if (!userController.isAdmin()) {
+            onDone(false, "Only an admin can make another profile an admin")
+            return
+        }
+        if (userId.isBlank()) {
+            onDone(false, "No profile selected")
+            return
+        }
+
+        // Read the profile fresh from the database, so the check does not depend on what the
+        // list on screen happened to hold.
+        userRepo.findByDeviceId(
+            userId,
+            onSuccess = { target ->
+                if (target == null) {
+                    onDone(false, "That profile no longer exists")
+                } else if (target.hasRole(Role.ADMIN)) {
+                    onDone(false, "That profile is already an admin")
+                } else {
+                    val newRoles = target.roles.toMutableList()
+                    newRoles.add(Role.ADMIN)
+                    userRepo.save(
+                        target.copy(roles = newRoles),
+                        onComplete = { result ->
+                            if (result.isFailure) {
+                                onDone(false, "Could not make that profile an admin")
+                            } else {
+                                userController.loadAllUsers()
+                                onDone(true, "Profile is now an admin")
+                            }
+                        }
+                    )
+                }
+            },
+            onFailure = { onDone(false, "Could not check the profile, so it was not changed") }
+        )
+    }
+
+    /**
      * Deletes the signed-in user's own profile and the data that belongs to it (US 01.08.01),
      * the same clean-up an admin's removal does: the user's ratings and waiting-list entries
      * go, their upcoming reservations are cancelled, and for an owner the lotteries and
