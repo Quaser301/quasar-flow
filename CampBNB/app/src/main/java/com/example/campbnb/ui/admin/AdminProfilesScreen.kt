@@ -7,18 +7,23 @@ import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.campbnb.ui.shared.observeModel
-import com.example.campbnb.ui.theme.FieldGrey
+import com.example.campbnb.ui.theme.ButtonEnd
+import com.example.campbnb.ui.theme.ButtonStart
 import com.example.campbnb.models.Role
 import com.example.campbnb.models.User
 import com.example.campbnb.models.UserModel
@@ -32,6 +37,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
 import com.example.campbnb.models.ImageKind
 import com.example.campbnb.ui.shared.StoredImage
+
+// Soft green behind the role pill; the same green the Explore map placeholder uses.
+private val SoftGreen = Color(0xFFE3EFD9)
 
 /**
  * One browsed profile row: the three fields the admin sees, each already turned
@@ -197,7 +205,10 @@ fun AdminProfilesScreen(back: () -> Unit, userModel: UserModel, adminController:
         }
         Box(Modifier.verticalScroll(rememberScrollState())) {
             Column(
-                verticalArrangement = spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = spacedBy(12.dp)
             )
             {
                 for (row in rows) {
@@ -301,6 +312,12 @@ fun AdminProfilesScreen(back: () -> Unit, userModel: UserModel, adminController:
     }
 }
 
+/**
+ * One profile card, styled like the campsite cards on Explore: a white rounded card with a
+ * soft shadow, the profile picture (or a green initial circle when there is none) on the
+ * left, then the name, the email and the roles, and the settings icon on the right.
+ * Opening the settings shows the same buttons as before underneath.
+ */
 @Composable
 private fun ProfileEntry(
     row: ProfileRow,
@@ -311,46 +328,53 @@ private fun ProfileEntry(
     onMakeAdmin: () -> Unit,
     onImageClick: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(2))
-            .background(FieldGrey)
-            .fillMaxWidth(),
-        contentAlignment = Alignment.Center
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = spacedBy(6.dp),
+            verticalArrangement = spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp, horizontal = 12.dp)
+                .padding(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = spacedBy(12.dp)
             ) {
-                // Clicking the picture opens the admin's image settings (US 03.03.01).
-                if (row.profileImg.isNotBlank()) {
-                    StoredImage(
-                        stored = row.profileImg,
-                        contentDescription = row.nameLabel,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .testTag("profile_image_" + row.userId)
-                            .clickable(onClick = onImageClick),
-                        contentScale = ContentScale.Crop
+                ProfilePicture(row, onImageClick)
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = row.nameLabel,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.Black,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = row.emailLabel,
+                        fontSize = 13.sp,
+                        color = Color.Gray,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    RolePill(row.rolesLabel)
                 }
-                Text(
-                    profileRowText(row),
-                    fontSize = 16.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
+
                 Text(
                     "\u2699",
                     fontSize = 24.sp,
+                    color = ButtonEnd,
                     modifier = Modifier
                         .testTag("settings_" + row.userId)
                         .clickable(onClick = onToggleSettings)
@@ -362,6 +386,7 @@ private fun ProfileEntry(
                     Text(
                         "Admin profiles cannot be deleted",
                         fontSize = 14.sp,
+                        color = Color.Gray,
                         modifier = Modifier.testTag("admin_not_deletable_" + row.userId)
                     )
                 }
@@ -397,5 +422,61 @@ private fun ProfileEntry(
                 }
             }
         }
+    }
+}
+
+/**
+ * The round profile picture. Tapping a real picture opens the admin's image settings
+ * (US 03.03.01). With no picture, a green circle with the name's first letter stands in,
+ * the same placeholder look the campsite cards use.
+ */
+@Composable
+private fun ProfilePicture(row: ProfileRow, onImageClick: () -> Unit) {
+    if (row.profileImg.isNotBlank()) {
+        StoredImage(
+            stored = row.profileImg,
+            contentDescription = row.nameLabel,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .testTag("profile_image_" + row.userId)
+                .clickable(onClick = onImageClick),
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(ButtonStart, ButtonEnd))),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = row.nameLabel.take(1).uppercase(),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = 0.8f)
+            )
+        }
+    }
+}
+
+/** The held roles in a small soft-green pill, like the guest pill on a campsite photo. */
+@Composable
+private fun RolePill(label: String) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(SoftGreen)
+            .padding(horizontal = 10.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = ButtonEnd,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

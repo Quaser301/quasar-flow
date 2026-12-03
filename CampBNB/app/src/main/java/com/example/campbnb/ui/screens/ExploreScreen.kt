@@ -74,7 +74,7 @@ private val placeholderCards = List(6) {
 
 // Sizes for the campsite grid. The grid has two rows, so its height is worked out from these.
 private val CardWidth = 168.dp
-private val CardHeight = 184.dp
+internal val CardHeight = 184.dp
 private val PhotoHeight = 96.dp
 private val GridSpacing = 12.dp
 
@@ -364,13 +364,22 @@ private fun CampsiteGrid(
     }
 }
 
-/** One campsite: its picture on top, then the name, the star rating and the location. */
+/**
+ * One campsite: its picture on top, then the name, the star rating and the location.
+ *
+ * Explore draws it at its default size. The search view passes its own [modifier] so the same
+ * card fills a column of its grid.
+ */
 @Composable
-private fun CampsiteCard(campsite: CampsiteCardData, onClick: (CampsiteCardData) -> Unit) {
+internal fun CampsiteCard(
+    campsite: CampsiteCardData,
+    onClick: (CampsiteCardData) -> Unit,
+    modifier: Modifier = Modifier
+        .width(CardWidth)
+        .height(CardHeight)
+) {
     Card(
-        modifier = Modifier
-            .width(CardWidth)
-            .height(CardHeight),
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
