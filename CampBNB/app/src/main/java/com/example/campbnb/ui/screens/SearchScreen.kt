@@ -3,8 +3,10 @@ package com.example.campbnb.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DatePickerDialog
@@ -33,10 +35,8 @@ import com.example.campbnb.ui.lottery.todayAsPickerMillis
 import com.example.campbnb.models.SearchFilters
 import com.example.campbnb.ui.components.ArrowDownGlyph
 import com.example.campbnb.ui.components.CircleLabelButton
-import com.example.campbnb.ui.campsite.RatingDisplay
 import com.example.campbnb.ui.shared.SearchMenuItemOption
 import com.example.campbnb.ui.shared.SearchBurgerMenu
-import com.example.campbnb.ui.theme.FieldGrey
 import com.example.campbnb.ui.theme.SearchBarBg
 
 private val placeholderResults = List(8) { CampsiteCardData("search$it", "Campsite ${it + 1}") }
@@ -206,36 +206,25 @@ fun SearchScreen(
             }
         }
 
-        LazyColumn(
-            Modifier.fillMaxSize(),
+        // The same campsite cards as Explore, in a two-column grid, filtered by the search.
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (results.isEmpty()) {
-                item {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     Text("No campsites match your search", fontSize = 14.sp, color = Color.DarkGray)
                 }
             }
             items(results, key = { it.id }) { campsite ->
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(190.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(FieldGrey)
-                        // the shared card affordance: Explore rows and the search view's
-                        // results render the same campsite-pick, one name finds either.
-                        .testTag("campsite_card")
-                        .clickable { onCampsiteClick(campsite) },
-                    contentAlignment = Alignment.Center
-                ) {     // show campsite summary
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(campsite.name, fontSize = 18.sp, color = Color.Black)
-                        Text(campsite.location, fontSize = 13.sp, color = Color.Black)
-                        Text("Up to " + campsite.maxOccupancy + " guests", fontSize = 13.sp, color = Color.Black)
-                        RatingDisplay(campsite.rating, campsite.ratingCount)
-                    }
-                }
+                CampsiteCard(
+                    campsite = campsite,
+                    onClick = onCampsiteClick,
+                    modifier = Modifier.fillMaxWidth().height(CardHeight)
+                )
             }
         }
     }
