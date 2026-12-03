@@ -337,6 +337,7 @@ fun CampsiteDetailsScreen(
                                         height = 52.dp,
                                         modifier = Modifier.testTag("delete_site")
                                     )
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     // The menu offers both halves of what the page shows:
                                     // choosing a tag takes it out of the listing's tags and
                                     // choosing an amenity takes it out of the listing's
