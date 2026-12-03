@@ -63,8 +63,6 @@ import com.example.campbnb.models.User
 import com.example.campbnb.ui.components.UserRole
 import com.example.campbnb.ui.shared.StoredImage
 import com.example.campbnb.ui.shared.rememberImagePicker
-import com.example.campbnb.viewModels.AppView
-import androidx.compose.runtime.collectAsState
 
 private val CampGreen = Color(0xFF3B6D11)
 private val CampGreenDark = Color(0xFF27500A)
@@ -141,7 +139,6 @@ fun ProfileScreen(
     var phoneError by remember { mutableStateOf<String?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var imageError by remember { mutableStateOf("") }
-    val view = viewSettings.viewSetting.collectAsStateWithLifecycle().value
 
     val pickImage = rememberImagePicker(
         maxEdge = ImageRepository.PROFILE_EDGE,
@@ -293,62 +290,69 @@ fun ProfileScreen(
             Text(if (isSaving) "Saving…" else "Save changes")
         }
 
-
-        Spacer(Modifier.height(16.dp))
-        if (view != AppView.OwnerView) {
+        // Everything the settings hold is read from this one view: the signed-in user's
+        // own settings, the app view switch (only an admin may switch), and the app policy
+        // every role reads. An admin holds no settings of their own, so what their own
+        // settings section would hold is the switch instead.
+        if (role == UserRole.OWNER) {
+            // since this role has no settings currently, we don't render the "My Settings".
+        }
+        else if (role != UserRole.ADMIN) {
+            Spacer(Modifier.height(16.dp))
             Text(
                 "My settings",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.fillMaxWidth()
             )
-        }
-        Spacer(Modifier.height(8.dp))
-        if (role == UserRole.ADMIN) {
+            Spacer(Modifier.height(8.dp))
+            if (role == UserRole.CAMPER) {
+                EntrantSettingsItems(settings = entrantSettings)
+                val pendingDelivery by entrantSettings.pendingDelivery.collectAsStateWithLifecycle()
+
+                // Update: disabled until a setting changes. Pressing it applies the change
+                // at once and saves it in the background (US 01.05.02).
+                Spacer(Modifier.height(8.dp))
+                GradientBarButton(
+                    text = "Update",
+                    enabled = pendingDelivery != null,
+                    onClick = {
+                        val toSave = entrantSettings.commitPending()
+                        notificationPreferences.setNotificationSettings(userIdForSettings, toSave) { result ->
+                            if (result.isFailure) {
+                                Toast.makeText(context, "Could not save settings", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("settings_update").fillMaxWidth()
+                )
+
+                // Opting out of notifications (US 01.10.01).
+                if (onNotificationsEnabledChange != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Receive notifications", fontSize = 16.sp)
+                        Switch(
+                            checked = notificationsEnabled,
+                            onCheckedChange = { onNotificationsEnabledChange(it) },
+                            modifier = Modifier.testTag("notifications_switch")
+                        )
+                    }
+                }
+            }
+        } else {
+            Spacer(Modifier.height(16.dp))
             SettingsDropdown(settingsDisplay, SettingsGroupId.APP_VIEW_SWITCH) {
                 ViewSwitchMenu(settingsDisplay, viewSettings, appSettings, userIdForSettings)
             }
         }
-        if (view == AppView.EntrantView) {
-            EntrantSettingsItems(settings = entrantSettings)
-            val pendingDelivery by entrantSettings.pendingDelivery.collectAsStateWithLifecycle()
 
-            // Update: disabled until a setting changes. Pressing it applies the change
-            // at once and saves it in the background (US 01.05.02).
-            Spacer(Modifier.height(8.dp))
-            GradientBarButton(
-                text = "Update",
-                enabled = pendingDelivery != null,
-                onClick = {
-                    val toSave = entrantSettings.commitPending()
-                    notificationPreferences.setNotificationSettings(userIdForSettings, toSave) { result ->
-                        if (result.isFailure) {
-                            Toast.makeText(context, "Could not save settings", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
-                modifier = Modifier.testTag("settings_update").fillMaxWidth()
-            )
-
-            // Opting out of notifications (US 01.10.01).
-            if (onNotificationsEnabledChange != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Receive notifications", fontSize = 16.sp)
-                    Switch(
-                        checked = notificationsEnabled,
-                        onCheckedChange = { onNotificationsEnabledChange(it) },
-                        modifier = Modifier.testTag("notifications_switch")
-                    )
-                }
-            }
-        }
         Spacer(Modifier.height(16.dp))
-        if (view == AppView.OwnerView) {
+        if (role == UserRole.OWNER) {
             ProfileRow("Manage my campsites", onManageCampsites)
         }
 
