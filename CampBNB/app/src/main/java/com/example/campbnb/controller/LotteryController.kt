@@ -544,7 +544,7 @@ class LotteryController(
                     registrationStart = if (lottery.registrationStart > now) now
                     else lottery.registrationStart,
                     registrationEnd = now,
-                    bookingStart = minOf(lottery.bookingStart, now + 1), // fix
+                    bookingStart = maxOf(lottery.bookingStart, now + 1),
                     bookingEnd = if (lottery.bookingEnd < now)
                         startOfTodayUtc() + DAY_MILLIS - 1
                     else lottery.bookingEnd
