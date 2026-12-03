@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
@@ -176,18 +177,15 @@ fun RoleBottomBar(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Which tab is lit is read from the live nav position itself: nav-compose
+        // names a screen with its class name plus a slash-separated tail, and
+        // routePrefixOf below derives that name from the tab's own screen object,
+        // so nothing about a screen is spelled out here.
+        // The name a tab answers with is fixed by the tab's own screen object, so it
+        // is derived once per tab rather than on every frame the bar draws.
         tabs.forEach { tab ->
-            // Which tab is lit is read from the live nav position itself: nav-compose
-            // names a screen with its class name plus a slash-separated tail, and
-            // routePrefixOf below derives that name from the tab's own screen object,
-            // so nothing about a screen is spelled out here.
-            // The name a tab answers with is fixed by the tab's own screen object, so it
-            // is derived once per tab rather than on every frame the bar draws.
-            val routePrefix = remember(tab.destination) {
-                routePrefixOf(tab.destination)
-            }
             val isSelected = currentDestination?.hierarchy?.any { dest ->
-                dest.route == routePrefix || dest.route?.startsWith("$routePrefix/") == true
+                dest.hasRoute(tab.destination::class)
             } == true
 
             NavCircle(
